@@ -2,24 +2,21 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { SupabaseDataService } from "@/lib/supabase/api";
 import { LuxuryProposal } from "@/types/proposal";
 import { Appointment } from "@/types/appointment";
 import { formatBRL } from "@/lib/utils";
+import { formatBrazilianPhoneInput, isPlaceholderBrazilianPhone, normalizeBrazilianPhone } from "@/lib/phone";
+import { getAppointmentStatusBadge, getProposalStatusBadge } from "@/lib/appointments/badges";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { SalonStore } from "@/lib/storage/localStore";
 import {
   Calendar,
   Clock,
   Sparkles,
   Phone,
-  FileText,
   ExternalLink,
-  ChevronRight,
   ArrowLeft,
-  CheckCircle2,
-  AlertCircle,
-  Scissors,
   Search,
-  User,
   ShieldCheck,
   RefreshCw,
 } from "lucide-react";
@@ -31,51 +28,74 @@ export default function MeusAgendamentosPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"todos" | "agendamentos" | "propostas">("todos");
 
-  // Formatação de máscara brasileira para telefone (XX) XXXXX-XXXX
-  const formatPhoneInput = (val: string) => {
-    const digits = val.replace(/\D/g, "").slice(0, 11);
-    if (digits.length <= 2) return digits;
-    if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-    if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
-    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
-  };
-
   const handleSearchWithPhone = async (phoneToSearch: string) => {
-    const clean = phoneToSearch.replace(/\D/g, "");
-    if (!clean || clean.length < 8) return;
+    const clean = normalizeBrazilianPhone(phoneToSearch);
+    if (clean.length < 10 || isPlaceholderBrazilianPhone(clean)) {
+      setValidationError("Informe seu WhatsApp completo com DDD (mínimo 10 dígitos).");
+      return;
+    }
 
+    setValidationError(null);
     setLoading(true);
-    setSearchedPhone(phoneToSearch);
+    setSearchedPhone(formatBrazilianPhoneInput(clean) || phoneToSearch);
     setHasSearched(true);
 
     try {
-      const [fetchedProposals, fetchedAppointments] = await Promise.all([
-        SupabaseDataService.getProposalsByClientPhone(clean),
-        SupabaseDataService.getAppointmentsByClientPhone(clean),
-      ]);
+      const response = await fetch("/api/client-portal/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: clean }),
+      });
 
-      setProposals(fetchedProposals || []);
-      setAppointments(fetchedAppointments || []);
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        setValidationError(
+          data?.error || "Não foi possível consultar este telefone. Verifique o número e tente novamente."
+        );
+        setProposals([]);
+        setAppointments([]);
+        return;
+      }
+
+      let fetchedProposals: LuxuryProposal[] = Array.isArray(data?.proposals) ? data.proposals : [];
+      let fetchedAppointments: Appointment[] = Array.isArray(data?.appointments) ? data.appointments : [];
+
+      // Em modo local sem Supabase configurado, consulta também registros salvos no navegador
+      if (!isSupabaseConfigured && fetchedProposals.length === 0 && fetchedAppointments.length === 0) {
+        fetchedProposals = SalonStore.getProposalsByClientPhone(clean);
+        fetchedAppointments = SalonStore.getAppointmentsByClientPhone(clean);
+      }
+
+      setProposals(fetchedProposals);
+      setAppointments(fetchedAppointments);
 
       if (typeof window !== "undefined") {
         localStorage.setItem("glaicy_client_portal_phone", clean);
       }
     } catch (err) {
       console.error("Erro ao consultar agendamentos e propostas:", err);
+      setValidationError("Erro de conexão ao consultar seus registros. Tente novamente.");
     } finally {
       setLoading(false);
     }
   };
 
-  // Carrega telefone salvo no primeiro acesso da cliente
+  // Carrega telefone salvo no primeiro acesso da cliente apenas se válido (>= 10 dígitos)
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedPhone = localStorage.getItem("glaicy_client_portal_phone");
       if (savedPhone) {
-        setPhone(formatPhoneInput(savedPhone));
-        handleSearchWithPhone(savedPhone);
+        const normalizedSaved = normalizeBrazilianPhone(savedPhone);
+        if (normalizedSaved.length >= 10 && !isPlaceholderBrazilianPhone(normalizedSaved)) {
+          setPhone(formatBrazilianPhoneInput(normalizedSaved));
+          handleSearchWithPhone(normalizedSaved);
+        } else {
+          localStorage.removeItem("glaicy_client_portal_phone");
+        }
       }
     }
   }, []);
@@ -91,6 +111,7 @@ export default function MeusAgendamentosPage() {
     setProposals([]);
     setAppointments([]);
     setHasSearched(false);
+    setValidationError(null);
     if (typeof window !== "undefined") {
       localStorage.removeItem("glaicy_client_portal_phone");
     }
@@ -112,6 +133,10 @@ export default function MeusAgendamentosPage() {
       return dateStr;
     }
   };
+
+  const normalizedPhone = normalizeBrazilianPhone(phone);
+  const isPhoneSearchReady =
+    normalizedPhone.length >= 10 && !isPlaceholderBrazilianPhone(normalizedPhone);
 
   return (
     <div className="min-h-screen bg-[#FCF5EB] text-[#2D1914] flex flex-col selection:bg-[#C7A03A]/20">
@@ -180,18 +205,26 @@ export default function MeusAgendamentosPage() {
                   id="client-phone-input"
                   type="tel"
                   value={phone}
-                  onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+                  onChange={(e) => {
+                    setPhone(formatBrazilianPhoneInput(e.target.value));
+                    if (validationError) setValidationError(null);
+                  }}
                   placeholder="(11) 99999-9999"
                   className="w-full pl-10 pr-4 py-3 bg-[#FAF7F2] border border-[#D8D0BD] rounded-2xl text-sm sm:text-base font-medium text-[#1D3D3C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C7A03A] focus:border-transparent transition-all placeholder:text-stone-400"
                   autoFocus
                 />
               </div>
+              {validationError && (
+                <p role="alert" className="text-xs font-medium text-rose-700 mt-2">
+                  {validationError}
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-2 pt-1">
               <button
                 type="submit"
-                disabled={loading || phone.replace(/\D/g, "").length < 8}
+                disabled={loading || !isPhoneSearchReady}
                 className="flex-1 py-3 px-5 rounded-2xl bg-[#1D3D3C] hover:bg-[#16302f] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed border border-[#C7A03A]/40"
               >
                 {loading ? (
@@ -221,7 +254,7 @@ export default function MeusAgendamentosPage() {
 
             <p className="text-[11px] text-stone-500 text-center flex items-center justify-center gap-1.5 pt-1">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Acesso seguro: localize seus atendimentos apenas com o seu número.</span>
+              <span>Acesso seguro: localize seus atendimentos apenas com o seu número com DDD.</span>
             </p>
           </form>
         </div>
@@ -297,7 +330,7 @@ export default function MeusAgendamentosPage() {
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {appointments.map((apt) => {
-                      const isConfirmed = apt.status === "confirmed";
+                      const statusBadge = getAppointmentStatusBadge(apt.status);
                       return (
                         <div
                           key={apt.id}
@@ -309,13 +342,9 @@ export default function MeusAgendamentosPage() {
                                 {apt.professionalName || "Gleicy Ronha"}
                               </span>
                               <span
-                                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                                  isConfirmed
-                                    ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                    : "bg-stone-100 text-stone-700 border border-stone-300"
-                                }`}
+                                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${statusBadge.className}`}
                               >
-                                {isConfirmed ? "Horário Confirmado ✓" : apt.status}
+                                {statusBadge.label}
                               </span>
                             </div>
 
@@ -392,7 +421,7 @@ export default function MeusAgendamentosPage() {
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {proposals.map((prop) => {
-                      const isApproved = prop.status === "approved";
+                      const propBadge = getProposalStatusBadge(prop.status);
                       return (
                         <div
                           key={prop.id}
@@ -404,13 +433,9 @@ export default function MeusAgendamentosPage() {
                                 Proposta Exclusiva
                               </span>
                               <span
-                                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                                  isApproved
-                                    ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                    : "bg-[#FCF9F0] text-[#80611F] border border-[#C7A03A]/50"
-                                }`}
+                                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${propBadge.className}`}
                               >
-                                {isApproved ? "Aprovada ✓" : "Aguardando seu aceite"}
+                                {propBadge.label}
                               </span>
                             </div>
 

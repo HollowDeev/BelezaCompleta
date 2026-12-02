@@ -6,6 +6,14 @@ import { Appointment } from "@/types/appointment";
 import { LuxuryProposal } from "@/types/proposal";
 import { TriageSubmission } from "@/types/triage";
 import { formatBRL, generateWhatsAppLink } from "@/lib/utils";
+import {
+  formatBrazilianPhoneInput,
+  isPlaceholderBrazilianPhone,
+  isValidBrazilianPhone,
+  normalizeBrazilianPhone,
+  phonesMatch,
+} from "@/lib/phone";
+import { getAppointmentStatusBadge } from "@/lib/appointments/badges";
 import { RevenueRiskRadar } from "@/components/admin/RevenueRiskRadar";
 import {
   Users,
@@ -99,15 +107,24 @@ export function ClientsManagerView({
   const [newEmail, setNewEmail] = useState("");
   const [newNotes, setNewNotes] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Filtro e busca de clientes
   const filteredClients = useMemo(() => {
+    const searchLower = searchTerm.trim().toLowerCase();
+    const rawSearchDigits = searchTerm.replace(/\D/g, "");
+    const searchDigits =
+      rawSearchDigits.startsWith("55") && rawSearchDigits.length > 11
+        ? rawSearchDigits.slice(2)
+        : rawSearchDigits;
+
     return clients.filter((c) => {
-      const cleanPhone = c.phone.replace(/\D/g, "");
+      const cleanPhone = normalizeBrazilianPhone(c.phone);
       const matchesSearch =
-        c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        cleanPhone.includes(searchTerm.replace(/\D/g, "")) ||
-        (c.email && c.email.toLowerCase().includes(searchTerm.toLowerCase()));
+        !searchLower ||
+        c.name.toLowerCase().includes(searchLower) ||
+        (searchDigits.length >= 2 && cleanPhone.includes(searchDigits)) ||
+        (c.email && c.email.toLowerCase().includes(searchLower));
 
       if (!matchesSearch) return false;
 
@@ -122,20 +139,52 @@ export function ClientsManagerView({
     });
   }, [clients, searchTerm, selectedFilter]);
 
+  const recordMatchesClient = (
+    recordPhone: string | undefined | null,
+    recordName: string | undefined | null,
+    client: SalonClient
+  ): boolean => {
+    const clientHasValidPhone =
+      normalizeBrazilianPhone(client.phone).length >= 10 &&
+      !isPlaceholderBrazilianPhone(client.phone);
+    const recordHasValidPhone =
+      normalizeBrazilianPhone(recordPhone).length >= 10 &&
+      !isPlaceholderBrazilianPhone(recordPhone);
+    if (clientHasValidPhone && recordHasValidPhone) {
+      return phonesMatch(recordPhone, client.phone);
+    }
+    if (!clientHasValidPhone && !recordHasValidPhone) {
+      return (
+        Boolean(client.name.trim()) &&
+        (recordName || "").trim().toLowerCase() === client.name.trim().toLowerCase()
+      );
+    }
+    return false;
+  };
+
   const totalClientsCount = clients.length;
   const vipClientsCount = clients.filter((c) => (c.totalAppointments || 0) >= 2).length;
   const needReturnCount = clients.filter((c) => formatTimeSince(c.lastVisitAt).isWarning).length;
 
   const handleCreateNewClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName || !newPhone) return;
+    setFormError(null);
+
+    if (!newName.trim()) {
+      setFormError("Informe o nome completo da cliente.");
+      return;
+    }
+    if (!isValidBrazilianPhone(newPhone)) {
+      setFormError("Informe um WhatsApp válido com DDD (10 ou 11 dígitos).");
+      return;
+    }
 
     setIsSaving(true);
     try {
       const clientToSave: SalonClient = {
         id: editingClient?.id || `cli-${Date.now()}`,
-        name: newName,
-        phone: newPhone,
+        name: newName.trim(),
+        phone: normalizeBrazilianPhone(newPhone),
         password: newPassword || "123",
         email: newEmail || undefined,
         notes: newNotes || undefined,
@@ -149,8 +198,14 @@ export function ClientsManagerView({
       setNewPassword("123");
       setNewEmail("");
       setNewNotes("");
+      setFormError(null);
     } catch (err) {
       console.error("Erro ao salvar cliente:", err);
+      setFormError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Não foi possível salvar o cadastro da cliente."
+      );
     } finally {
       setIsSaving(false);
     }
@@ -188,7 +243,10 @@ export function ClientsManagerView({
           </div>
 
           <button
-            onClick={() => setIsNewClientModalOpen(true)}
+            onClick={() => {
+              setFormError(null);
+              setIsNewClientModalOpen(true);
+            }}
             className="px-4 py-2 text-xs font-bold text-white brand-green-gradient border border-[#C7A03A]/40 hover:border-[#C7A03A] rounded-xl flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
           >
             <Plus className="w-3.5 h-3.5 text-[#D9B85F]" />
@@ -297,15 +355,15 @@ export function ClientsManagerView({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 relative z-10">
           {filteredClients.map((client) => {
             const timeInfo = formatTimeSince(client.lastVisitAt);
-            const cleanPhone = client.phone.replace(/\D/g, "");
             const whatsappMsg = `Olá, ${client.name}! Aqui é a Gleicy Ronha do Espaço da Beleza. Como está o cuidado com o seu cabelo?`;
-            const whatsappUrl = generateWhatsAppLink(client.phone, whatsappMsg);
+            const hasValidWhatsApp = isValidBrazilianPhone(client.phone);
+            const whatsappUrl = hasValidWhatsApp
+              ? generateWhatsAppLink(client.phone, whatsappMsg)
+              : null;
 
             // Resumo de atendimentos
-            const clientAppointments = appointments.filter(
-              (a) =>
-                a.clientPhone.replace(/\D/g, "") === cleanPhone ||
-                a.clientName.toLowerCase() === client.name.toLowerCase()
+            const clientAppointments = appointments.filter((a) =>
+              recordMatchesClient(a.clientPhone, a.clientName, client)
             );
 
             return (
@@ -397,6 +455,7 @@ export function ClientsManagerView({
                       setNewEmail(client.email || "");
                       setNewNotes(client.notes || "");
                       setNewPassword(client.password || "123");
+                      setFormError(null);
                       setIsNewClientModalOpen(true);
                     }}
                     className="p-1.5 text-xs text-stone-500 hover:text-[#1D3D3C] hover:bg-[#FAF7F2] border border-[#D8D0BD] rounded-xl transition-all"
@@ -415,16 +474,26 @@ export function ClientsManagerView({
                     </button>
                   )}
 
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3.5 py-1.5 text-xs font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-xl flex items-center gap-1.5 transition-all shadow-xs"
-                    title="Iniciar conversa no WhatsApp com mensagem personalizada"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>WhatsApp</span>
-                  </a>
+                  {whatsappUrl ? (
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3.5 py-1.5 text-xs font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-xl flex items-center gap-1.5 transition-all shadow-xs"
+                      title="Iniciar conversa no WhatsApp com mensagem personalizada"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>WhatsApp</span>
+                    </a>
+                  ) : (
+                    <span
+                      className="px-3.5 py-1.5 text-xs font-semibold text-stone-400 bg-stone-100 border border-stone-200 rounded-xl flex items-center gap-1.5 cursor-not-allowed"
+                      title="WhatsApp inválido ou não informado"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 text-stone-400" />
+                      <span>Sem WhatsApp</span>
+                    </span>
+                  )}
                 </div>
               </div>
             );
@@ -497,11 +566,8 @@ export function ClientsManagerView({
                 </h4>
 
                 {(() => {
-                  const cleanPhone = selectedClientForDetails.phone.replace(/\D/g, "");
-                  const clientApts = appointments.filter(
-                    (a) =>
-                      a.clientPhone.replace(/\D/g, "") === cleanPhone ||
-                      a.clientName.toLowerCase() === selectedClientForDetails.name.toLowerCase()
+                  const clientApts = appointments.filter((a) =>
+                    recordMatchesClient(a.clientPhone, a.clientName, selectedClientForDetails)
                   );
 
                   if (clientApts.length === 0) {
@@ -514,7 +580,9 @@ export function ClientsManagerView({
 
                   return (
                     <div className="space-y-2">
-                      {clientApts.map((apt) => (
+                      {clientApts.map((apt) => {
+                        const badge = getAppointmentStatusBadge(apt.status);
+                        return (
                         <div
                           key={apt.id}
                           className="p-3.5 rounded-xl bg-white border border-[#E7DCCE] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
@@ -538,17 +606,14 @@ export function ClientsManagerView({
                               {formatBRL(apt.price)}
                             </span>
                             <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block ${
-                                apt.status === "confirmed"
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : "bg-stone-100 text-stone-600"
-                              }`}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block ${badge.className}`}
                             >
-                              {apt.status === "confirmed" ? "Realizado / Confirmado" : apt.status}
+                              {badge.label}
                             </span>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   );
                 })()}
@@ -562,11 +627,8 @@ export function ClientsManagerView({
                 </h4>
 
                 {(() => {
-                  const cleanPhone = selectedClientForDetails.phone.replace(/\D/g, "");
-                  const clientProposals = proposals.filter(
-                    (p) =>
-                      p.clientPhone.replace(/\D/g, "") === cleanPhone ||
-                      p.clientName.toLowerCase() === selectedClientForDetails.name.toLowerCase()
+                  const clientProposals = proposals.filter((p) =>
+                    recordMatchesClient(p.clientPhone, p.clientName, selectedClientForDetails)
                   );
 
                   if (clientProposals.length === 0) {
@@ -671,11 +733,24 @@ export function ClientsManagerView({
                   type="tel"
                   required
                   value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
+                  onChange={(e) => {
+                    setNewPhone(formatBrazilianPhoneInput(e.target.value));
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="Ex: (11) 98765-4321"
                   className="w-full p-2.5 rounded-xl border border-[#E7DCCE] text-xs sm:text-sm focus:border-[#C59B27] outline-none"
                 />
               </div>
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{formError}</span>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

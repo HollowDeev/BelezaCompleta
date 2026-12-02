@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { normalizeBrazilianPhone } from "@/lib/phone";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -24,10 +25,7 @@ export function parseHHmmToMinutes(timeStr: string): number {
 }
 
 export function generateWhatsAppLink(phone: string, text: string): string {
-  let cleaned = phone.replace(/\D/g, "");
-  if (cleaned.startsWith("55") && cleaned.length > 11) {
-    cleaned = cleaned.slice(2);
-  }
+  const cleaned = normalizeBrazilianPhone(phone);
   const encoded = encodeURIComponent(text);
   return `https://wa.me/55${cleaned}?text=${encoded}`;
 }

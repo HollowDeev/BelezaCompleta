@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import { SalonClient } from "@/types/client";
 import { Appointment } from "@/types/appointment";
 import { formatBRL, generateWhatsAppLink } from "@/lib/utils";
+import { isPlaceholderBrazilianPhone, isValidBrazilianPhone, normalizeBrazilianPhone, phonesMatch } from "@/lib/phone";
 import {
   AlertTriangle,
   ChevronDown,
@@ -44,12 +45,24 @@ export function RevenueRiskRadar({ clients, appointments }: RevenueRiskRadarProp
     return clients
       .map((c) => {
         const days = getDaysSinceLastVisit(c.lastVisitAt);
-        const cleanPhone = c.phone.replace(/\D/g, "");
-        const clientApts = appointments.filter(
-          (a) =>
-            a.clientPhone.replace(/\D/g, "") === cleanPhone ||
-            a.clientName.toLowerCase() === c.name.toLowerCase()
-        );
+        const clientHasValidPhone =
+          normalizeBrazilianPhone(c.phone).length >= 10 &&
+          !isPlaceholderBrazilianPhone(c.phone);
+        const clientApts = appointments.filter((a) => {
+          const aptHasValidPhone =
+            normalizeBrazilianPhone(a.clientPhone).length >= 10 &&
+            !isPlaceholderBrazilianPhone(a.clientPhone);
+          if (clientHasValidPhone && aptHasValidPhone) {
+            return phonesMatch(a.clientPhone, c.phone);
+          }
+          if (!clientHasValidPhone && !aptHasValidPhone) {
+            return (
+              Boolean(c.name.trim()) &&
+              a.clientName.trim().toLowerCase() === c.name.trim().toLowerCase()
+            );
+          }
+          return false;
+        });
         const totalSpent =
           c.totalSpent ||
           clientApts.reduce((sum, a) => sum + (Number(a.price) || 0), 0);
@@ -161,7 +174,9 @@ export function RevenueRiskRadar({ clients, appointments }: RevenueRiskRadarProp
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {atRiskClients.map((client) => {
               const msg = buildRescueMessage(client.name);
-              const waLink = generateWhatsAppLink(client.phone, msg);
+              const waLink = isValidBrazilianPhone(client.phone)
+                ? generateWhatsAppLink(client.phone, msg)
+                : null;
 
               return (
                 <div
@@ -195,15 +210,22 @@ export function RevenueRiskRadar({ clients, appointments }: RevenueRiskRadarProp
                     )}
                   </div>
 
-                  <a
-                    href={waLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2 px-3 text-xs font-bold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-xs"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>WhatsApp de Resgate</span>
-                  </a>
+                  {waLink ? (
+                    <a
+                      href={waLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2 px-3 text-xs font-bold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-xs"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp de Resgate</span>
+                    </a>
+                  ) : (
+                    <span className="w-full py-2 px-3 text-xs font-semibold text-stone-400 bg-stone-800 border border-white/10 rounded-xl flex items-center justify-center gap-1.5 cursor-not-allowed">
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Sem WhatsApp válido</span>
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -243,7 +265,9 @@ export function RevenueRiskRadar({ clients, appointments }: RevenueRiskRadarProp
               <div className="space-y-2.5">
                 {atRiskClients.map((client, idx) => {
                   const msg = buildRescueMessage(client.name);
-                  const waLink = generateWhatsAppLink(client.phone, msg);
+                  const waLink = isValidBrazilianPhone(client.phone)
+                    ? generateWhatsAppLink(client.phone, msg)
+                    : null;
 
                   return (
                     <div
@@ -259,15 +283,22 @@ export function RevenueRiskRadar({ clients, appointments }: RevenueRiskRadarProp
                         </div>
                       </div>
 
-                      <a
-                        href={waLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg flex items-center gap-1 shrink-0"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>Abrir ({client.name.split(" ")[0]})</span>
-                      </a>
+                      {waLink ? (
+                        <a
+                          href={waLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg flex items-center gap-1 shrink-0"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Abrir ({client.name.split(" ")[0]})</span>
+                        </a>
+                      ) : (
+                        <span className="px-3 py-1.5 text-xs font-semibold text-stone-400 bg-stone-800 border border-white/10 rounded-lg flex items-center gap-1 shrink-0 cursor-not-allowed">
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Sem WhatsApp</span>
+                        </span>
+                      )}
                     </div>
                   );
                 })}

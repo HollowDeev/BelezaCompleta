@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { SupabaseDataService } from "@/lib/supabase/api";
 import { PreReservation, PreReservationStatus, PreferredPeriod } from "@/types/availability";
+import { isValidBrazilianPhone, phonesMatch } from "@/lib/phone";
+import { generateWhatsAppLink } from "@/lib/utils";
 import {
   Bell,
   CheckCircle2,
@@ -93,7 +95,7 @@ export function PreReservationQueue({
       return getNormalizedStatus(p.status) === filterStatus;
     })
     .filter((item, idx, arr) =>
-      idx === arr.findIndex((t) => t.id === item.id || (t.clientPhone.replace(/\D/g, "") === item.clientPhone.replace(/\D/g, "") && t.requestedDate === item.requestedDate))
+      idx === arr.findIndex((t) => t.id === item.id || (phonesMatch(t.clientPhone, item.clientPhone) && t.requestedDate === item.requestedDate))
     );
 
   // Ação: Abrir Dia & Confirmar
@@ -452,16 +454,23 @@ export function PreReservationQueue({
 
                   {/* Contato da Cliente */}
                   <div className="flex flex-wrap items-center gap-3 text-xs text-[#736455] pt-1">
-                    <a
-                      href={`https://wa.me/55${item.clientPhone.replace(/\D/g, "")}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center space-x-1.5 hover:text-emerald-700 transition-colors font-medium"
-                      title="Abrir WhatsApp"
-                    >
-                      <Phone className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>{item.clientPhone}</span>
-                    </a>
+                    {isValidBrazilianPhone(item.clientPhone) ? (
+                      <a
+                        href={generateWhatsAppLink(item.clientPhone, "")}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center space-x-1.5 hover:text-emerald-700 transition-colors font-medium"
+                        title="Abrir WhatsApp"
+                      >
+                        <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>{item.clientPhone}</span>
+                      </a>
+                    ) : (
+                      <span className="flex items-center space-x-1.5 text-stone-400 font-medium">
+                        <Phone className="w-3.5 h-3.5 text-stone-400" />
+                        <span>{item.clientPhone || "Sem WhatsApp cadastrado"}</span>
+                      </span>
+                    )}
 
                     {item.clientEmail && (
                       <div className="flex items-center space-x-1.5 text-[#736455]">

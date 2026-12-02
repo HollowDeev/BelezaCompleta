@@ -183,13 +183,9 @@ describe("Challenger M4: Adversarial Stress-Tests (R7, R8)", () => {
       expect(SalonStore.getAppointmentsByClientPhone(null as any)).toEqual([]);
     });
 
-    it("CH-PH-08b: exposes vulnerability in SupabaseDataService.getProposalsByClientPhone on undefined input", async () => {
-      // SupabaseDataService.getProposalsByClientPhone lacks (phone || "") defensive check:
-      // Line 773: let cleanPhone = phone.replace(/\D/g, "");
-      // When called with undefined, it throws TypeError: Cannot read properties of undefined
-      await expect(async () => {
-        await SupabaseDataService.getProposalsByClientPhone(undefined as any);
-      }).rejects.toThrow("Cannot read properties of undefined");
+    it("CH-PH-08b: safely handles null or undefined input in SupabaseDataService.getProposalsByClientPhone", async () => {
+      expect(await SupabaseDataService.getProposalsByClientPhone(undefined as any)).toEqual([]);
+      expect(await SupabaseDataService.getProposalsByClientPhone(null as any)).toEqual([]);
     });
 
     it("CH-PH-09: should return all proposals and appointments when client has multiple records", async () => {

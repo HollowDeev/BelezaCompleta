@@ -5,6 +5,7 @@ import { LuxuryProposal, ProposalTemplate } from "@/types/proposal";
 import { Appointment, AppointmentProcedureItem } from "@/types/appointment";
 import { SalonClient } from "@/types/client";
 import { BlackFridayCampaign } from "@/types/blackFriday";
+import { isPlaceholderBrazilianPhone, normalizeBrazilianPhone, phonesMatch } from "@/lib/phone";
 import {
   AvailableDay,
   PreReservation,
@@ -270,19 +271,10 @@ export class SalonStore {
   }
 
   static getProposalsByClientPhone(phone: string): LuxuryProposal[] {
-    let cleanPhone = (phone || "").replace(/\D/g, "");
-    if (cleanPhone.startsWith("55") && cleanPhone.length > 11) {
-      cleanPhone = cleanPhone.slice(2);
-    }
-    if (!cleanPhone) return [];
+    const normalized = normalizeBrazilianPhone(phone);
+    if (normalized.length < 10 || isPlaceholderBrazilianPhone(normalized)) return [];
     const list = this.getProposals();
-    return list.filter((p) => {
-      let pPhone = (p.clientPhone || "").replace(/\D/g, "");
-      if (pPhone.startsWith("55") && pPhone.length > 11) {
-        pPhone = pPhone.slice(2);
-      }
-      return pPhone.includes(cleanPhone) || cleanPhone.includes(pPhone);
-    });
+    return list.filter((p) => phonesMatch(p.clientPhone, normalized));
   }
 
   static recordProposalFirstView(proposalId: string): LuxuryProposal | null {
@@ -339,19 +331,10 @@ export class SalonStore {
   }
 
   static getAppointmentsByClientPhone(phone: string): Appointment[] {
-    let cleanPhone = (phone || "").replace(/\D/g, "");
-    if (cleanPhone.startsWith("55") && cleanPhone.length > 11) {
-      cleanPhone = cleanPhone.slice(2);
-    }
-    if (!cleanPhone) return [];
+    const normalized = normalizeBrazilianPhone(phone);
+    if (normalized.length < 10 || isPlaceholderBrazilianPhone(normalized)) return [];
     const list = this.getAppointments();
-    return list.filter((a) => {
-      let aPhone = (a.clientPhone || "").replace(/\D/g, "");
-      if (aPhone.startsWith("55") && aPhone.length > 11) {
-        aPhone = aPhone.slice(2);
-      }
-      return aPhone.includes(cleanPhone) || cleanPhone.includes(aPhone);
-    });
+    return list.filter((a) => phonesMatch(a.clientPhone, normalized));
   }
 
   /**
@@ -509,8 +492,7 @@ export class SalonStore {
     const preIndex = preReservations.findIndex(
       (pr) =>
         (prop.triageSubmissionId && pr.triageSubmissionId === prop.triageSubmissionId) ||
-        (pr.clientPhone.replace(/\D/g, "") === prop.clientPhone.replace(/\D/g, "") &&
-          pr.status === "pending")
+        (phonesMatch(pr.clientPhone, prop.clientPhone) && pr.status === "pending")
     );
     if (preIndex >= 0) {
       preReservations[preIndex].status = "converted";
@@ -527,14 +509,21 @@ export class SalonStore {
   }
 
   static getClientByPhone(phone: string): SalonClient | undefined {
-    const clean = phone.replace(/\D/g, "");
-    return this.getClients().find((c) => c.phone.replace(/\D/g, "") === clean);
+    const normalized = normalizeBrazilianPhone(phone);
+    if (normalized.length < 10 || isPlaceholderBrazilianPhone(normalized)) return undefined;
+    return this.getClients().find((c) => phonesMatch(c.phone, normalized));
   }
 
   static saveClient(client: SalonClient): SalonClient {
     const list = this.getClients();
-    const clean = client.phone.replace(/\D/g, "");
-    const index = list.findIndex((c) => c.phone.replace(/\D/g, "") === clean || c.id === client.id);
+    const normalized = normalizeBrazilianPhone(client.phone);
+    const index = list.findIndex((c) => {
+      if (client.id && c.id === client.id) return true;
+      if (normalized.length >= 10 && !isPlaceholderBrazilianPhone(normalized)) {
+        return phonesMatch(c.phone, normalized);
+      }
+      return false;
+    });
     if (index >= 0) {
       list[index] = { ...list[index], ...client };
       setStorageItem("clients", list);

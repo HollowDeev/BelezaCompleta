@@ -4,7 +4,9 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { SupabaseDataService, DEFAULT_ORG_ID } from "@/lib/supabase/api";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { SalonStore } from "@/lib/storage/localStore";
+import { formatBrazilianPhoneInput, isPlaceholderBrazilianPhone, normalizeBrazilianPhone, phonesMatch } from "@/lib/phone";
 import { broadcastSync } from "@/lib/sync/syncBus";
 
 // Componentes da Nova Identidade Visual Oficial
@@ -89,6 +91,7 @@ export default function ClientHomePage() {
   const [searchPhone, setSearchPhone] = useState("");
   const [searchResultProposal, setSearchResultProposal] = useState<LuxuryProposal | null>(null);
   const [searchNotFound, setSearchNotFound] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
@@ -302,25 +305,41 @@ export default function ClientHomePage() {
     e.preventDefault();
     setSearchNotFound(false);
     setSearchResultProposal(null);
-    const clean = searchPhone.replace(/\D/g, "");
-    if (!clean) return;
+    const clean = normalizeBrazilianPhone(searchPhone);
+    if (clean.length < 10 || isPlaceholderBrazilianPhone(clean)) {
+      setSearchError("Informe seu WhatsApp completo com DDD (mínimo 10 dígitos).");
+      return;
+    }
+    setSearchError(null);
 
     try {
-      const results = await SupabaseDataService.getProposalsByClientPhone(clean);
-      if (results && results.length > 0) {
-        setSearchResultProposal(results[0]);
-        return;
+      const response = await fetch("/api/client-portal/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: clean }),
+      });
+
+      if (response.ok) {
+        const data = await response.json().catch(() => null);
+        const results: LuxuryProposal[] = Array.isArray(data?.proposals) ? data.proposals : [];
+        if (results.length > 0) {
+          setSearchResultProposal(results[0]);
+          return;
+        }
       }
     } catch (err) {
-      console.warn("Erro ao buscar propostas pelo telefone no Supabase:", err);
+      console.warn("Erro ao buscar propostas pelo telefone no portal:", err);
     }
 
-    const found = proposals.find((p) => p.clientPhone.replace(/\D/g, "").includes(clean));
-    if (found) {
-      setSearchResultProposal(found);
-    } else {
-      setSearchNotFound(true);
+    if (!isSupabaseConfigured) {
+      const found = proposals.find((p) => phonesMatch(p.clientPhone, clean));
+      if (found) {
+        setSearchResultProposal(found);
+        return;
+      }
     }
+
+    setSearchNotFound(true);
   };
 
   const activeTriageForm =
@@ -514,7 +533,10 @@ export default function ClientHomePage() {
                 type="tel"
                 placeholder="(11) 98765-4321"
                 value={searchPhone}
-                onChange={(e) => setSearchPhone(e.target.value)}
+                onChange={(e) => {
+                  setSearchPhone(formatBrazilianPhoneInput(e.target.value));
+                  if (searchError) setSearchError(null);
+                }}
                 className="flex-1 px-4 py-3 rounded-xl border border-[#D8D0BD] bg-[#FCF5EB] text-sm text-[#1D3D3C] placeholder-[#736455]/60 focus:outline-none focus:border-[#1D3D3C] focus:ring-1 focus:ring-[#1D3D3C]"
               />
               <button
@@ -525,6 +547,12 @@ export default function ClientHomePage() {
                 <span>Consultar</span>
               </button>
             </form>
+
+            {searchError && (
+              <p role="alert" className="text-xs text-[#9B3834] font-medium pt-2">
+                {searchError}
+              </p>
+            )}
 
             {searchNotFound && (
               <p className="text-xs text-[#9B3834] font-medium pt-2">

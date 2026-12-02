@@ -7,6 +7,11 @@ import { SalonClient } from "@/types/client";
 import { SalonStore } from "@/lib/storage/localStore";
 import { formatBRL } from "@/lib/utils";
 import {
+  formatBrazilianPhoneInput,
+  normalizeBrazilianPhone,
+  validateOptionalBrazilianPhone,
+} from "@/lib/phone";
+import {
   calculateProceduresBill,
   calculateProceduresDuration,
 } from "@/lib/appointments/billing";
@@ -56,9 +61,10 @@ export function NewAppointmentModal({
   const [clientName, setClientName] = useState(
     appointmentToEdit?.clientName || prefilledClientName || ""
   );
-  const [clientPhone, setClientPhone] = useState(
-    appointmentToEdit?.clientPhone || prefilledClientPhone || ""
+  const [clientPhone, setClientPhone] = useState(() =>
+    formatBrazilianPhoneInput(appointmentToEdit?.clientPhone || prefilledClientPhone || "")
   );
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [date, setDate] = useState(appointmentToEdit?.date || prefilledDate || "");
   const [time, setTime] = useState(appointmentToEdit?.startTime || prefilledTime);
   const [notes, setNotes] = useState(appointmentToEdit?.notes || "");
@@ -134,7 +140,7 @@ export function NewAppointmentModal({
   useEffect(() => {
     if (appointmentToEdit) {
       setClientName(appointmentToEdit.clientName);
-      setClientPhone(appointmentToEdit.clientPhone);
+      setClientPhone(formatBrazilianPhoneInput(appointmentToEdit.clientPhone || ""));
       setDate(appointmentToEdit.date);
       setTime(appointmentToEdit.startTime);
       setNotes(appointmentToEdit.notes || "");
@@ -144,9 +150,10 @@ export function NewAppointmentModal({
       setCustomFinalPrice(String(appointmentToEdit.finalPrice ?? appointmentToEdit.price ?? 0));
     } else {
       if (prefilledClientName) setClientName(prefilledClientName);
-      if (prefilledClientPhone) setClientPhone(prefilledClientPhone);
+      if (prefilledClientPhone) setClientPhone(formatBrazilianPhoneInput(prefilledClientPhone));
       if (prefilledTime) setTime(prefilledTime);
     }
+    setPhoneError(null);
   }, [appointmentToEdit, prefilledClientName, prefilledClientPhone, prefilledTime]);
 
   // Autocomplete de clientes
@@ -169,12 +176,12 @@ export function NewAppointmentModal({
   const searchResults = useMemo(() => {
     const q = clientSearchQuery.trim().toLowerCase();
     if (q.length < 3) return [];
+    const cleanQ = q.replace(/\D/g, "");
     return clientList.filter((c) => {
-      const cleanPhone = c.phone.replace(/\D/g, "");
-      const cleanQ = q.replace(/\D/g, "");
+      const cleanPhone = normalizeBrazilianPhone(c.phone);
       return (
         c.name.toLowerCase().includes(q) ||
-        (cleanQ.length >= 2 && cleanPhone.includes(cleanQ)) ||
+        (cleanQ.length >= 2 && cleanPhone.length >= 10 && cleanPhone.includes(cleanQ)) ||
         (c.email && c.email.toLowerCase().includes(q))
       );
     });
@@ -182,7 +189,8 @@ export function NewAppointmentModal({
 
   const handleSelectClient = (c: SalonClient) => {
     setClientName(c.name);
-    setClientPhone(c.phone);
+    setClientPhone(formatBrazilianPhoneInput(c.phone || ""));
+    setPhoneError(null);
     setClientSearchQuery(c.name);
     setIsDropdownOpen(false);
   };
@@ -242,7 +250,15 @@ export function NewAppointmentModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientName || !clientPhone || procedures.length === 0) return;
+    if (!clientName.trim() || procedures.length === 0) return;
+
+    const phoneValidation = validateOptionalBrazilianPhone(clientPhone);
+    if (!phoneValidation.valid) {
+      setPhoneError(phoneValidation.error || "WhatsApp inválido.");
+      return;
+    }
+    setPhoneError(null);
+    const sanitizedClientPhone = phoneValidation.normalized ? clientPhone.trim() : "";
 
     const totalDuration = calculatedDuration > 0 ? calculatedDuration : 60;
 
@@ -312,8 +328,8 @@ export function NewAppointmentModal({
         ...appointmentToEdit,
         serviceId: primaryServiceId,
         serviceTitle: mainTitle,
-        clientName,
-        clientPhone,
+        clientName: clientName.trim(),
+        clientPhone: sanitizedClientPhone,
         date,
         startTime: time,
         endTime: endTimeStr,
@@ -335,8 +351,8 @@ export function NewAppointmentModal({
       professionalName: "Gleicy Ronha",
       serviceId: primaryServiceId,
       serviceTitle: mainTitle,
-      clientName,
-      clientPhone,
+      clientName: clientName.trim(),
+      clientPhone: sanitizedClientPhone,
       date,
       startTime: time,
       endTime: endTimeStr,
@@ -605,7 +621,7 @@ export function NewAppointmentModal({
                 <div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-xl border border-[#E7DCCE] shadow-xl max-h-48 overflow-y-auto z-30 p-1.5 space-y-1">
                   {searchResults.length > 0 ? (
                     searchResults.map((c) => {
-                      const last4 = c.phone.replace(/\D/g, "").slice(-4);
+                      const last4 = normalizeBrazilianPhone(c.phone).slice(-4);
                       const isVip =
                         (c.totalAppointments || 0) >= 2 ||
                         (c.totalSpent || 0) >= 500;
@@ -618,7 +634,7 @@ export function NewAppointmentModal({
 
                       return (
                         <button
-                          key={c.id || c.phone}
+                          key={c.id || c.phone || c.name}
                           type="button"
                           onClick={() => handleSelectClient(c)}
                           className="w-full text-left p-2 rounded-lg hover:bg-[#FAF7F2] flex items-center justify-between text-xs transition-colors border border-transparent hover:border-[#E7DCCE]"
@@ -628,7 +644,9 @@ export function NewAppointmentModal({
                               {c.name}
                             </span>
                             <span className="text-[11px] text-stone-500">
-                              WhatsApp: ••••-{last4}
+                              {last4.length === 4
+                                ? `WhatsApp: ••••-${last4}`
+                                : "Sem WhatsApp cadastrado"}
                             </span>
                           </div>
                           <div className="flex items-center gap-1">
@@ -672,15 +690,27 @@ export function NewAppointmentModal({
               </div>
 
               <div>
-                <label className="block font-semibold text-[#2D1914] mb-1">WhatsApp *</label>
+                <label className="block font-semibold text-[#2D1914] mb-1">
+                  WhatsApp (opcional)
+                </label>
                 <input
                   type="tel"
-                  required
                   value={clientPhone}
-                  onChange={(e) => setClientPhone(e.target.value)}
+                  onChange={(e) => {
+                    setClientPhone(formatBrazilianPhoneInput(e.target.value));
+                    if (phoneError) setPhoneError(null);
+                  }}
                   placeholder="(11) 98765-4321"
-                  className="w-full p-2.5 rounded-xl border border-[#E7DCCE] outline-none"
+                  aria-invalid={Boolean(phoneError)}
+                  className={`w-full p-2.5 rounded-xl border outline-none ${
+                    phoneError ? "border-rose-500 bg-rose-50/40" : "border-[#E7DCCE]"
+                  }`}
                 />
+                {phoneError && (
+                  <p role="alert" className="text-[11px] font-medium text-rose-600 mt-1">
+                    {phoneError}
+                  </p>
+                )}
               </div>
             </div>
 

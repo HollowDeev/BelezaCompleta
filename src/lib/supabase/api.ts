@@ -7,6 +7,7 @@ import { Appointment, AppointmentProcedureItem } from "@/types/appointment";
 import { SalonClient } from "@/types/client";
 import { BlackFridayCampaign, BlackFridayServiceConfig, ProgressiveDiscountConfig } from "@/types/blackFriday";
 import { SalonStore } from "@/lib/storage/localStore";
+import { isPlaceholderBrazilianPhone, isValidBrazilianPhone, normalizeBrazilianPhone, phonesMatch } from "@/lib/phone";
 import {
   AvailableDay,
   PreReservation,
@@ -650,7 +651,7 @@ export class SupabaseDataService {
       SalonStore.saveTriageSubmission(savedResult);
 
       // Auto-cadastra/atualiza cliente no CRM de clientes
-      if (savedResult.clientPhone && savedResult.clientName) {
+      if (normalizeBrazilianPhone(savedResult.clientPhone).length >= 10 && savedResult.clientName) {
         this.saveClient({
           id: `cli-${Date.now()}`,
           orgId: savedResult.orgId || DEFAULT_ORG_ID,
@@ -802,23 +803,23 @@ export class SupabaseDataService {
   }
 
   static async getProposalsByClientPhone(phone: string): Promise<LuxuryProposal[]> {
-    let cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone.startsWith("55") && cleanPhone.length > 11) {
-      cleanPhone = cleanPhone.slice(2);
-    }
-    if (!cleanPhone) return [];
+    const normalizedPhone = normalizeBrazilianPhone(phone);
+    if (normalizedPhone.length < 10 || isPlaceholderBrazilianPhone(normalizedPhone)) return [];
 
     if (isSupabaseConfigured && supabase) {
       try {
+        const last4 = normalizedPhone.slice(-4);
+        const last4Pattern = `%${last4.split("").join("%")}%`;
         const { data, error } = await supabase
           .from("proposals")
           .select("*")
+          .ilike("client_phone", last4Pattern)
           .order("created_at", { ascending: false });
 
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           return data
-            .filter((p: any) => (p.client_phone || "").replace(/\D/g, "").includes(cleanPhone))
-            .map((p: any) => this.mapProposal(p));
+            .map((p: any) => this.mapProposal(p))
+            .filter((p) => phonesMatch(p.clientPhone, normalizedPhone));
         }
       } catch (e) {
         console.warn("Direct getProposalsByClientPhone query failed, falling back to cached list", e);
@@ -826,7 +827,7 @@ export class SupabaseDataService {
     }
 
     const list = await this.getProposals();
-    return list.filter((p) => (p.clientPhone || "").replace(/\D/g, "").includes(cleanPhone));
+    return list.filter((p) => phonesMatch(p.clientPhone, normalizedPhone));
   }
 
   static async saveProposal(prop: LuxuryProposal): Promise<LuxuryProposal> {
@@ -1129,12 +1130,26 @@ export class SupabaseDataService {
       }
 
       // 5. Atualiza pré-reserva associada por telefone e data
-      if (prop.clientPhone && finalDate) {
-        await supabase
+      if (normalizeBrazilianPhone(prop.clientPhone).length >= 10 && finalDate) {
+        const { data: pendingPre } = await supabase
           .from("pre_reservations")
-          .update({ status: "converted", updated_at: now })
-          .eq("client_phone", prop.clientPhone)
-          .eq("requested_date", finalDate);
+          .select("id, client_phone")
+          .eq("org_id", prop.orgId || DEFAULT_ORG_ID)
+          .eq("requested_date", finalDate)
+          .neq("status", "converted");
+
+        const matchedIds = (pendingPre || [])
+          .filter((row: { id: string; client_phone?: string | null }) =>
+            phonesMatch(row.client_phone, prop.clientPhone)
+          )
+          .map((row: { id: string }) => row.id);
+
+        if (matchedIds.length > 0) {
+          await supabase
+            .from("pre_reservations")
+            .update({ status: "converted", updated_at: now })
+            .in("id", matchedIds);
+        }
       }
 
       broadcastSync("proposal_approved", proposalId);
@@ -1256,28 +1271,56 @@ export class SupabaseDataService {
   }
 
   static async getAppointmentsByClientPhone(phone: string): Promise<Appointment[]> {
-    let cleanPhone = (phone || "").replace(/\D/g, "");
-    if (cleanPhone.startsWith("55") && cleanPhone.length > 11) {
-      cleanPhone = cleanPhone.slice(2);
-    }
-    if (!cleanPhone) return [];
+    const normalizedPhone = normalizeBrazilianPhone(phone);
+    if (normalizedPhone.length < 10 || isPlaceholderBrazilianPhone(normalizedPhone)) return [];
 
     if (isSupabaseConfigured && supabase) {
       try {
-        const allApts = await this.getAppointments();
-        return allApts.filter((a) => {
-          let aPhone = (a.clientPhone || "").replace(/\D/g, "");
-          if (aPhone.startsWith("55") && aPhone.length > 11) {
-            aPhone = aPhone.slice(2);
-          }
-          return aPhone.includes(cleanPhone) || cleanPhone.includes(aPhone);
-        });
+        const last4 = normalizedPhone.slice(-4);
+        const last4Pattern = `%${last4.split("").join("%")}%`;
+        const { data, error } = await supabase
+          .from("appointments")
+          .select("*, profiles(name), services(title)")
+          .ilike("client_phone", last4Pattern)
+          .order("date", { ascending: true })
+          .order("start_time", { ascending: true });
+
+        if (!error && data) {
+          return data
+            .map((a: any) => ({
+              id: a.id,
+              orgId: a.org_id,
+              professionalId: a.professional_id,
+              professionalName: a.profiles?.name || "Gleicy Ronha",
+              serviceId: a.service_id || undefined,
+              serviceTitle: a.service_title || a.services?.title || "Atendimento Personalizado",
+              clientName: a.client_name,
+              clientPhone: a.client_phone,
+              clientEmail: a.client_email,
+              date: a.date,
+              startTime: a.start_time,
+              endTime: a.end_time,
+              totalDurationMin: a.total_duration_min,
+              status: a.status,
+              price: Number(a.price),
+              paymentMethod: a.payment_method,
+              paymentStatus: a.payment_status,
+              proposalId: a.proposal_id,
+              triageSubmissionId: a.triage_submission_id,
+              stepBlocks: a.step_blocks || [],
+              procedures: Array.isArray(a.procedures) ? a.procedures : [],
+              isUncommittedQuote: Boolean(a.is_uncommitted_quote),
+              notes: a.notes,
+              createdAt: a.created_at,
+            }))
+            .filter((a) => phonesMatch(a.clientPhone, normalizedPhone));
+        }
       } catch (e) {
         console.warn("Direct getAppointmentsByClientPhone query failed, falling back to localStore", e);
       }
     }
 
-    return SalonStore.getAppointmentsByClientPhone(phone);
+    return SalonStore.getAppointmentsByClientPhone(normalizedPhone);
   }
 
   static async saveAppointment(apt: Appointment): Promise<Appointment> {
@@ -1307,7 +1350,7 @@ export class SupabaseDataService {
         procedures: apt.procedures || [],
         is_uncommitted_quote: Boolean(apt.isUncommittedQuote),
         client_name: apt.clientName,
-        client_phone: apt.clientPhone,
+        client_phone: (apt.clientPhone || "").trim(),
         client_email: apt.clientEmail || null,
         date: apt.date,
         start_time: apt.startTime,
@@ -1356,12 +1399,12 @@ export class SupabaseDataService {
       const savedResult = data ? { ...apt, id: data.id } : apt;
       SalonStore.saveAppointment(savedResult);
 
-      if (savedResult.clientPhone && savedResult.clientName) {
+      if (normalizeBrazilianPhone(savedResult.clientPhone).length >= 10 && savedResult.clientName) {
         this.saveClient({
           id: `cli-${Date.now()}`,
           orgId: savedResult.orgId || DEFAULT_ORG_ID,
           name: savedResult.clientName.trim(),
-          phone: savedResult.clientPhone.trim(),
+          phone: normalizeBrazilianPhone(savedResult.clientPhone),
           email: savedResult.clientEmail?.trim(),
           createdAt: savedResult.createdAt || new Date().toISOString(),
           lastServiceTitle: savedResult.serviceTitle,
@@ -1442,13 +1485,13 @@ export class SupabaseDataService {
     const triages = existingTriages || (await this.getTriageSubmissions().catch(() => []));
     const preRes = existingPreRes || (await this.getPreReservations(DEFAULT_ORG_ID).catch(() => []));
 
-    const knownPhones = new Set<string>(clients.map((c) => c.phone.replace(/\D/g, "")));
+    const hasKnownPhone = (candidatePhone: string) =>
+      clients.some((c) => phonesMatch(c.phone, candidatePhone));
 
     // Extrai clientes de pré-reservas que ainda não estavam na lista (mantém em cache local sem disparar escritas contínuas no banco)
     for (const pr of preRes) {
-      const clean = (pr.clientPhone || "").replace(/\D/g, "");
-      if (clean && clean.length >= 8 && !knownPhones.has(clean)) {
-        knownPhones.add(clean);
+      const clean = normalizeBrazilianPhone(pr.clientPhone);
+      if (clean.length >= 10 && !isPlaceholderBrazilianPhone(clean) && !hasKnownPhone(clean)) {
         const autoClient: SalonClient = {
           id: `cli-pre-${pr.id}`,
           orgId: pr.orgId,
@@ -1465,9 +1508,8 @@ export class SupabaseDataService {
 
     // Extrai clientes de triagens que ainda não estavam na lista (mantém em cache local)
     for (const sub of triages) {
-      const clean = (sub.clientPhone || "").replace(/\D/g, "");
-      if (clean && clean.length >= 8 && !knownPhones.has(clean)) {
-        knownPhones.add(clean);
+      const clean = normalizeBrazilianPhone(sub.clientPhone);
+      if (clean.length >= 10 && !isPlaceholderBrazilianPhone(clean) && !hasKnownPhone(clean)) {
         const autoClient: SalonClient = {
           id: `cli-sub-${sub.id}`,
           orgId: sub.orgId,
@@ -1484,9 +1526,8 @@ export class SupabaseDataService {
 
     // Extrai clientes de agendamentos que ainda não estavam na lista (mantém em cache local)
     for (const apt of appointments) {
-      const clean = (apt.clientPhone || "").replace(/\D/g, "");
-      if (clean && clean.length >= 8 && !knownPhones.has(clean)) {
-        knownPhones.add(clean);
+      const clean = normalizeBrazilianPhone(apt.clientPhone);
+      if (clean.length >= 10 && !isPlaceholderBrazilianPhone(clean) && !hasKnownPhone(clean)) {
         const autoClient: SalonClient = {
           id: `cli-apt-${apt.id}`,
           orgId: apt.orgId,
@@ -1504,12 +1545,23 @@ export class SupabaseDataService {
 
     // Enriquece com estatísticas de agendamentos reais da cliente
     return clients.map((c) => {
-      const cleanPhone = c.phone.replace(/\D/g, "");
-      const clientApts = appointments.filter(
-        (a) =>
-          a.clientPhone.replace(/\D/g, "") === cleanPhone ||
-          a.clientName.toLowerCase() === c.name.toLowerCase()
-      );
+      const clientHasValidPhone =
+        normalizeBrazilianPhone(c.phone).length >= 10 && !isPlaceholderBrazilianPhone(c.phone);
+      const clientApts = appointments.filter((a) => {
+        const aptHasValidPhone =
+          normalizeBrazilianPhone(a.clientPhone).length >= 10 &&
+          !isPlaceholderBrazilianPhone(a.clientPhone);
+        if (clientHasValidPhone && aptHasValidPhone) {
+          return phonesMatch(a.clientPhone, c.phone);
+        }
+        if (!clientHasValidPhone && !aptHasValidPhone) {
+          return (
+            Boolean(c.name.trim()) &&
+            a.clientName.trim().toLowerCase() === c.name.trim().toLowerCase()
+          );
+        }
+        return false;
+      });
       const totalAppointments = clientApts.length;
       const totalSpent = clientApts.reduce(
         (sum, a) => sum + (Number(a.price) || 0),
@@ -1529,10 +1581,13 @@ export class SupabaseDataService {
   }
 
   static async saveClient(client: SalonClient): Promise<SalonClient> {
-    const cleanPhone = client.phone.replace(/\D/g, "");
+    const cleanPhone = normalizeBrazilianPhone(client.phone);
+    if (!isValidBrazilianPhone(cleanPhone)) {
+      throw new Error("Informe um telefone válido com DDD (mínimo 10 dígitos) para cadastrar a cliente.");
+    }
     const normalizedClient: SalonClient = {
       ...client,
-      phone: cleanPhone || client.phone,
+      phone: cleanPhone,
     };
     const savedLocal = SalonStore.saveClient(normalizedClient);
     if (!isSupabaseConfigured || !supabase) return savedLocal;
@@ -1547,7 +1602,7 @@ export class SupabaseDataService {
       const payload: Record<string, unknown> = {
         org_id: orgId,
         name: normalizedClient.name,
-        phone: cleanPhone || normalizedClient.phone,
+        phone: cleanPhone,
         password_hash: normalizedClient.password || "123",
         email: normalizedClient.email || null,
         notes: normalizedClient.notes || null,
@@ -1604,11 +1659,15 @@ export class SupabaseDataService {
     phone: string,
     password?: string
   ): Promise<{ success: boolean; client?: SalonClient; message?: string }> {
-    const cleanPhone = phone.replace(/\D/g, "");
+    const cleanPhone = normalizeBrazilianPhone(phone);
+    if (!isValidBrazilianPhone(cleanPhone)) {
+      return {
+        success: false,
+        message: "Informe um telefone válido com DDD (mínimo 10 dígitos).",
+      };
+    }
     const clients = await this.getClients();
-    const client = clients.find(
-      (c) => c.phone.replace(/\D/g, "") === cleanPhone
-    );
+    const client = clients.find((c) => phonesMatch(c.phone, cleanPhone));
 
     if (!client) {
       return {
@@ -1802,21 +1861,23 @@ export class SupabaseDataService {
 
     try {
       // Blindagem contra duplicidade: se já houver pré-reserva aberta para o mesmo telefone e data, reutiliza/atualiza
-      const { data: existingPre } = await supabase
+      const { data: sameDayPre } = await supabase
         .from('pre_reservations')
-        .select('id')
+        .select('id, client_phone')
         .eq('org_id', validOrgId)
-        .eq('client_phone', pr.clientPhone)
         .eq('requested_date', pr.requestedDate)
-        .neq('status', 'declined')
-        .maybeSingle();
+        .neq('status', 'declined');
+
+      const existingPre = (sameDayPre || []).find((row: { id: string; client_phone?: string | null }) =>
+        phonesMatch(row.client_phone, pr.clientPhone)
+      );
 
       const prePayload: Record<string, unknown> = {
         org_id: validOrgId,
         professional_id: validProfId,
         service_id: validSrvId || null,
         client_name: pr.clientName,
-        client_phone: pr.clientPhone,
+        client_phone: (pr.clientPhone || "").trim(),
         client_email: pr.clientEmail || null,
         requested_date: pr.requestedDate,
         preferred_period: pr.preferredPeriod,
@@ -1836,12 +1897,12 @@ export class SupabaseDataService {
         .select()
         .single();
       if (error) throw error;
-      if (pr.clientPhone && pr.clientName) {
+      if (normalizeBrazilianPhone(pr.clientPhone).length >= 10 && pr.clientName) {
         this.saveClient({
           id: `cli-${Date.now()}`,
           orgId: validOrgId,
           name: pr.clientName.trim(),
-          phone: pr.clientPhone.trim(),
+          phone: normalizeBrazilianPhone(pr.clientPhone),
           email: pr.clientEmail?.trim(),
           createdAt: new Date().toISOString(),
           lastServiceTitle: pr.serviceName,
