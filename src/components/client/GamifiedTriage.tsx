@@ -15,6 +15,7 @@ import { AvailableDay, PreferredPeriod } from "@/types/availability";
 import { parseHHmmToMinutes } from "@/lib/utils";
 import { SalonStore } from "@/lib/storage/localStore";
 import { SupabaseDataService } from "@/lib/supabase/api";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { compressImageFile } from "@/lib/storage/imageCompression";
 import { uploadImageToStorage } from "@/lib/storage/uploader";
 import {
@@ -378,7 +379,29 @@ export function GamifiedTriage({
             lastServiceTitle: service.title,
           };
 
-          const savedClient = await SupabaseDataService.saveClient(newClient);
+          let savedClient: SalonClient;
+          if (isSupabaseConfigured) {
+            const authRes = await fetch("/api/public/client-auth", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "register",
+                name: newClient.name,
+                phone: newClient.phone,
+                password: newClient.password,
+                email: newClient.email,
+                lastVisitAt: newClient.lastVisitAt,
+                lastServiceTitle: newClient.lastServiceTitle,
+              }),
+            });
+            const authJson = await authRes.json().catch(() => null);
+            if (!authRes.ok || !authJson?.success || !authJson?.client) {
+              throw new Error(authJson?.message || "Erro ao registrar dados da cliente.");
+            }
+            savedClient = authJson.client;
+          } else {
+            savedClient = await SupabaseDataService.saveClient(newClient);
+          }
           SalonStore.setActiveClient(savedClient);
           clientToUse = savedClient;
           setActiveClient(savedClient);

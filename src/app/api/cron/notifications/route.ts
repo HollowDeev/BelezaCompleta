@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SupabaseDataService } from "@/lib/supabase/api";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { mapAppointmentRow } from "@/lib/clientPortalLookup";
 import { WhatsAppEventEngine } from "@/lib/whatsapp/eventEngine";
 import { EvolutionWhatsAppService } from "@/lib/whatsapp/evolutionClient";
 
@@ -14,7 +15,25 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const appointments = await SupabaseDataService.getAppointments();
+    const serverClient = createServerSupabaseClient();
+    if (!serverClient) {
+      return NextResponse.json(
+        { status: "error", message: "Supabase server client is not configured" },
+        { status: 503 }
+      );
+    }
+
+    const { data: aptRows, error: aptError } = await serverClient
+      .from("appointments")
+      .select("*, profiles(name), services(title)")
+      .order("date", { ascending: true })
+      .order("start_time", { ascending: true });
+
+    if (aptError) {
+      throw new Error(aptError.message || "Erro ao consultar agendamentos no cron.");
+    }
+
+    const appointments = (aptRows || []).map(mapAppointmentRow);
     const now = new Date();
 
     const remindersSent: string[] = [];
@@ -40,10 +59,10 @@ export async function GET(req: NextRequest) {
             const res = await WhatsAppEventEngine.send24hAppointmentReminder(apt);
             if (res.success) {
               const updatedNotes = notes ? `${notes}\n[wa_reminder_24h_sent]` : "[wa_reminder_24h_sent]";
-              await SupabaseDataService.saveAppointment({
-                ...apt,
-                notes: updatedNotes,
-              });
+              await serverClient
+                .from("appointments")
+                .update({ notes: updatedNotes })
+                .eq("id", apt.id);
               remindersSent.push(apt.id);
             }
           }
@@ -67,10 +86,10 @@ export async function GET(req: NextRequest) {
             const res = await WhatsAppEventEngine.sendPostCareFollowup(apt);
             if (res.success) {
               const updatedNotes = notes ? `${notes}\n[wa_followup_sent]` : "[wa_followup_sent]";
-              await SupabaseDataService.saveAppointment({
-                ...apt,
-                notes: updatedNotes,
-              });
+              await serverClient
+                .from("appointments")
+                .update({ notes: updatedNotes })
+                .eq("id", apt.id);
               followupsSent.push(apt.id);
             }
           }

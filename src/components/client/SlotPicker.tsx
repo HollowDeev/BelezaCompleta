@@ -15,6 +15,7 @@ import {
 import { BlackFridayCampaign, BlackFridayCampaignRow } from "@/types/blackFriday";
 import { SalonStore } from "@/lib/storage/localStore";
 import { SupabaseDataService } from "@/lib/supabase/api";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { formatBRL, parseHHmmToMinutes } from "@/lib/utils";
 import {
   Calendar,
@@ -45,7 +46,7 @@ interface SlotPickerProps {
   service: ServiceItem;
   existingAppointments: Appointment[];
   availableDays?: AvailableDay[];
-  onConfirmBooking: (appointment: Appointment) => void;
+  onConfirmBooking: (appointment: Appointment) => void | Promise<void>;
   onCancel: () => void;
   onRequestPreReservation?: (preReservation: PreReservation) => void;
   campaign?: BlackFridayCampaign | BlackFridayCampaignRow | null;
@@ -263,6 +264,30 @@ export function SlotPicker({
     setAuthMode("login");
   };
 
+  const registerOrUpdateClient = async (clientPayload: SalonClient): Promise<SalonClient> => {
+    if (!isSupabaseConfigured) {
+      return SupabaseDataService.saveClient(clientPayload);
+    }
+    const res = await fetch("/api/public/client-auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "register",
+        name: clientPayload.name,
+        phone: clientPayload.phone,
+        password: clientPayload.password,
+        email: clientPayload.email,
+        lastVisitAt: clientPayload.lastVisitAt,
+        lastServiceTitle: clientPayload.lastServiceTitle,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success || !data?.client) {
+      throw new Error(data?.message || "Erro ao registrar dados da cliente.");
+    }
+    return data.client as SalonClient;
+  };
+
   // Submissão do Agendamento com Autenticação e Registro da Cliente
   const handleBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -309,7 +334,7 @@ export function SlotPicker({
           lastServiceTitle: service.title,
         };
 
-        const savedClient = await SupabaseDataService.saveClient(newClient);
+        const savedClient = await registerOrUpdateClient(newClient);
         SalonStore.setActiveClient(savedClient);
         clientToUse = savedClient;
         setActiveClient(savedClient);
@@ -350,11 +375,13 @@ export function SlotPicker({
       };
 
       // Atualiza dados da cliente com a nova visita
-      await SupabaseDataService.saveClient({
+      await registerOrUpdateClient({
         ...clientToUse,
         lastVisitAt: `${selectedDate}T${selectedSlot.time}:00Z`,
         lastServiceTitle: service.title,
       });
+
+      await Promise.resolve(onConfirmBooking(newAppointment));
 
       confetti({
         particleCount: 100,
@@ -363,7 +390,6 @@ export function SlotPicker({
       });
 
       setIsSuccess(true);
-      onConfirmBooking(newAppointment);
     } catch (err: any) {
       console.error("Erro ao processar agendamento:", err);
       setAuthError(err.message || "Erro ao salvar agendamento. Tente novamente.");
@@ -410,7 +436,7 @@ export function SlotPicker({
           lastServiceTitle: service.title,
         };
 
-        const savedClient = await SupabaseDataService.saveClient(newClient);
+        const savedClient = await registerOrUpdateClient(newClient);
         SalonStore.setActiveClient(savedClient);
         clientToUse = savedClient;
         setActiveClient(savedClient);
@@ -451,7 +477,19 @@ export function SlotPicker({
         createdAt: new Date().toISOString(),
       };
 
-      await SupabaseDataService.saveAppointment(newAppointment);
+      if (isSupabaseConfigured) {
+        const quoteRes = await fetch("/api/public/appointments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(newAppointment),
+        });
+        const quoteJson = await quoteRes.json().catch(() => null);
+        if (!quoteRes.ok || !quoteJson?.appointment) {
+          throw new Error(quoteJson?.error || "Erro ao solicitar orçamento.");
+        }
+      } else {
+        await SupabaseDataService.saveAppointment(newAppointment);
+      }
 
       confetti({
         particleCount: 80,
@@ -498,7 +536,7 @@ export function SlotPicker({
           createdAt: new Date().toISOString(),
           lastServiceTitle: service.title,
         };
-        const saved = await SupabaseDataService.saveClient(tempClient);
+        const saved = await registerOrUpdateClient(tempClient);
         SalonStore.setActiveClient(saved);
         clientToUse = saved;
         setActiveClient(saved);
@@ -518,7 +556,21 @@ export function SlotPicker({
         status: "pending" as const,
       };
 
-      const created = await SupabaseDataService.createPreReservation(preReservationPayload);
+      let created: PreReservation | null = null;
+      if (isSupabaseConfigured) {
+        const preRes = await fetch("/api/public/pre-reservations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(preReservationPayload),
+        });
+        const preJson = await preRes.json().catch(() => null);
+        if (!preRes.ok || !preJson?.preReservation) {
+          throw new Error(preJson?.error || "Não foi possível registrar a pré-reserva.");
+        }
+        created = preJson.preReservation;
+      } else {
+        created = await SupabaseDataService.createPreReservation(preReservationPayload);
+      }
       if (created) {
         SalonStore.createPreReservation(created);
         setCreatedPreReservation(created);

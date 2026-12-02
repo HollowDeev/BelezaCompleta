@@ -123,11 +123,25 @@ export default function ClientHomePage() {
         const nextMonthStr = nextMonth.toISOString().split("T")[0];
 
         const org = await SupabaseDataService.getOrganization();
+        const busySlotsPromise = isSupabaseConfigured
+          ? fetch("/api/public/busy-slots")
+              .then(async (res) => {
+                if (!res.ok) return [] as Appointment[];
+                const data = await res.json().catch(() => null);
+                return Array.isArray(data?.appointments) ? (data.appointments as Appointment[]) : [];
+              })
+              .catch(() => [] as Appointment[])
+          : Promise.resolve(SalonStore.getAppointments());
+
+        const proposalsPromise = isSupabaseConfigured
+          ? Promise.resolve([] as LuxuryProposal[])
+          : Promise.resolve(SalonStore.getProposals());
+
         const [srvs, forms, apts, props, days, bfCampaign] = await Promise.all([
           SupabaseDataService.getServices(),
           SupabaseDataService.getTriageForms(),
-          SupabaseDataService.getAppointments(),
-          SupabaseDataService.getProposals(),
+          busySlotsPromise,
+          proposalsPromise,
           SupabaseDataService.getAvailableDays("user-gleicy-ronha", todayStr, nextMonthStr),
           SupabaseDataService.getActiveBlackFridayCampaign(org?.id || DEFAULT_ORG_ID),
         ]);
@@ -162,12 +176,24 @@ export default function ClientHomePage() {
 
     try {
       if (authMode === "login") {
-        const res = await SupabaseDataService.loginClient(authPhone, authPassword);
+        const res = isSupabaseConfigured
+          ? await fetch("/api/public/client-auth", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "login",
+                phone: authPhone,
+                password: authPassword,
+              }),
+            }).then(async (r) => r.json())
+          : await SupabaseDataService.loginClient(authPhone, authPassword);
+
         if (!res.success || !res.client) {
           setAuthError(res.message || "Telefone ou senha inválidos.");
           setIsAuthLoading(false);
           return;
         }
+        SalonStore.setActiveClient(res.client);
         setActiveClient(res.client);
         setSearchPhone(res.client.phone);
         setIsAuthModalOpen(false);
@@ -192,7 +218,29 @@ export default function ClientHomePage() {
           createdAt: new Date().toISOString(),
         };
 
-        const saved = await SupabaseDataService.saveClient(newCli);
+        let saved: SalonClient;
+        if (isSupabaseConfigured) {
+          const authRes = await fetch("/api/public/client-auth", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "register",
+              name: newCli.name,
+              phone: newCli.phone,
+              password: newCli.password,
+            }),
+          });
+          const authJson = await authRes.json().catch(() => null);
+          if (!authRes.ok || !authJson?.success || !authJson?.client) {
+            setAuthError(authJson?.message || "Não foi possível concluir seu cadastro.");
+            setIsAuthLoading(false);
+            return;
+          }
+          saved = authJson.client;
+        } else {
+          saved = await SupabaseDataService.saveClient(newCli);
+        }
+
         SalonStore.setActiveClient(saved);
         setActiveClient(saved);
         setSearchPhone(saved.phone);
@@ -246,7 +294,20 @@ export default function ClientHomePage() {
   // Concluir triagem anamnese
   const handleCompleteTriage = async (sub: TriageSubmission) => {
     // 1. Salva a submissão de triagem
-    const savedSub = await SupabaseDataService.saveTriageSubmission(sub);
+    let savedSub: TriageSubmission = sub;
+    if (isSupabaseConfigured) {
+      const triageRes = await fetch("/api/public/triage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sub),
+      });
+      const triageJson = await triageRes.json().catch(() => null);
+      if (triageRes.ok && triageJson?.submission) {
+        savedSub = triageJson.submission;
+      }
+    } else {
+      savedSub = await SupabaseDataService.saveTriageSubmission(sub);
+    }
 
     // 2. Se for solicitação de Encaixe Especial, cria a Pré-Reserva correspondente
     if (sub.preferredTimeSlot?.startsWith("Encaixe")) {
@@ -261,7 +322,7 @@ export default function ClientHomePage() {
       if (rawTime.includes("Tarde")) validStartTime = "14:00";
       else if (rawTime.includes("Manhã")) validStartTime = "09:30";
 
-      await SupabaseDataService.createPreReservation({
+      const preResPayload = {
         orgId: savedSub.orgId || "11111111-1111-4111-8111-111111111111",
         professionalId: selectedService?.professionalId || "58f26242-1e53-432e-b924-dea25ee2068a",
         serviceId: savedSub.serviceId,
@@ -273,9 +334,19 @@ export default function ClientHomePage() {
         preferredPeriod,
         preferredTime: validStartTime,
         triageSubmissionId: savedSub.id,
-        status: "pending",
+        status: "pending" as const,
         adminNotes: `Solicitação de Encaixe Especial (${sub.preferredTimeSlot}) enviada com triagem anamnese capilar.`,
-      });
+      };
+
+      if (isSupabaseConfigured) {
+        await fetch("/api/public/pre-reservations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(preResPayload),
+        });
+      } else {
+        await SupabaseDataService.createPreReservation(preResPayload);
+      }
     }
 
     // Dispara sinal imediato no barramento de tempo real
@@ -287,7 +358,21 @@ export default function ClientHomePage() {
 
   // Confirmar agendamento direto pelo Slot Picker
   const handleConfirmDirectBooking = async (apt: Appointment) => {
-    const saved = await SupabaseDataService.saveAppointment(apt);
+    let saved: Appointment;
+    if (isSupabaseConfigured) {
+      const aptRes = await fetch("/api/public/appointments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(apt),
+      });
+      const aptJson = await aptRes.json().catch(() => null);
+      if (!aptRes.ok || !aptJson?.appointment) {
+        throw new Error(aptJson?.error || "Erro ao confirmar agendamento.");
+      }
+      saved = aptJson.appointment;
+    } else {
+      saved = await SupabaseDataService.saveAppointment(apt);
+    }
     setAppointments((prev) => [...prev, saved]);
     setIsPickingSlot(false);
     if (!apt.isUncommittedQuote && apt.status !== "uncommitted_quote") {
@@ -662,7 +747,20 @@ export default function ClientHomePage() {
                 proposal={viewingProposal}
                 isClientView={true}
                 onApprove={async (propId: string) => {
-                  await SupabaseDataService.approveProposal(propId);
+                  if (isSupabaseConfigured) {
+                    const approveRes = await fetch(`/api/public/proposals/${propId}/approve`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({}),
+                    });
+                    if (!approveRes.ok) {
+                      const errJson = await approveRes.json().catch(() => null);
+                      showToast(errJson?.error || "Erro ao aprovar proposta.", "error");
+                      return;
+                    }
+                  } else {
+                    await SupabaseDataService.approveProposal(propId);
+                  }
                   showToast("Proposta aprovada com sucesso! Seu horário foi confirmado na agenda.", "success");
                   setViewingProposal(null);
                 }}

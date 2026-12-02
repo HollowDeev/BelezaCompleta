@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from "react";
 import { useParams } from "next/navigation";
 import { LuxuryProposal } from "@/types/proposal";
 import { SupabaseDataService } from "@/lib/supabase/api";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { LuxuryProposalPDF } from "@/components/proposal/LuxuryProposalPDF";
 import { Sparkles, Scissors, PhoneCall, AlertCircle } from "lucide-react";
 import Link from "next/link";
@@ -21,12 +22,32 @@ function ProposalView() {
       if (!proposalId) return;
       try {
         setLoading(true);
-        const data = await SupabaseDataService.getProposalById(proposalId);
+        let data: LuxuryProposal | undefined;
+        if (isSupabaseConfigured) {
+          const res = await fetch(`/api/public/proposals/${proposalId}`);
+          if (res.ok) {
+            const json = await res.json().catch(() => null);
+            data = json?.proposal;
+          }
+        } else {
+          data = await SupabaseDataService.getProposalById(proposalId);
+        }
+
         if (data) {
           setProposal(data);
           // R7.4: Se a proposta ainda não foi visualizada, registra o primeiro acesso
           if (!data.firstViewedAt && !(data as any).first_viewed_at) {
-            SupabaseDataService.recordProposalFirstView(proposalId)
+            const viewPromise = isSupabaseConfigured
+              ? fetch(`/api/public/proposals/${proposalId}/view`, { method: "POST" }).then(
+                  async (r) => {
+                    if (!r.ok) return null;
+                    const json = await r.json().catch(() => null);
+                    return (json?.proposal || null) as LuxuryProposal | null;
+                  }
+                )
+              : SupabaseDataService.recordProposalFirstView(proposalId);
+
+            viewPromise
               .then((updated) => {
                 if (updated) {
                   setProposal((prev) =>
@@ -61,7 +82,19 @@ function ProposalView() {
     options?: { chosenDate?: string; chosenTime?: string }
   ) => {
     try {
-      await SupabaseDataService.approveProposal(id, options);
+      if (isSupabaseConfigured) {
+        const res = await fetch(`/api/public/proposals/${id}/approve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(options || {}),
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => null);
+          throw new Error(errJson?.error || "Erro ao aprovar proposta.");
+        }
+      } else {
+        await SupabaseDataService.approveProposal(id, options);
+      }
       if (proposal) {
         setProposal({
           ...proposal,
