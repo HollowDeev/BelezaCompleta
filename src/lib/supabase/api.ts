@@ -2004,6 +2004,19 @@ export class SupabaseDataService {
   }
 
   // 13. Black Friday Campaigns
+  private static async deactivateOtherSupabaseBlackFridayCampaigns(
+    orgId: string,
+    exceptId: string
+  ): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) return;
+    await supabase
+      .from("black_friday_campaigns")
+      .update({ is_active: false, updated_at: new Date().toISOString() })
+      .eq("org_id", orgId)
+      .neq("id", exceptId)
+      .eq("is_active", true);
+  }
+
   static async getActiveBlackFridayCampaign(orgId: string): Promise<BlackFridayCampaign | null> {
     const validOrgId = resolveValidUuid(orgId, DEFAULT_ORG_ID) || orgId;
 
@@ -2027,7 +2040,8 @@ export class SupabaseDataService {
       }
 
       if (!data) {
-        return SalonStore.getActiveBlackFridayCampaign(validOrgId);
+        SalonStore.deactivateBlackFridayCampaigns(validOrgId);
+        return null;
       }
 
       const campaign = this.mapBlackFridayCampaign(data);
@@ -2051,6 +2065,7 @@ export class SupabaseDataService {
         .from("black_friday_campaigns")
         .select("*")
         .eq("org_id", validOrgId)
+        .order("is_active", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -2061,7 +2076,7 @@ export class SupabaseDataService {
       }
 
       if (!data) {
-        return SalonStore.getBlackFridayCampaign(validOrgId);
+        return null;
       }
 
       const campaign = this.mapBlackFridayCampaign(data);
@@ -2142,6 +2157,9 @@ export class SupabaseDataService {
           console.warn("Error inserting Black Friday campaign in Supabase:", error);
         } else if (dbData) {
           const mapped = this.mapBlackFridayCampaign(dbData);
+          if (mapped.isActive) {
+            await this.deactivateOtherSupabaseBlackFridayCampaigns(mapped.orgId, mapped.id);
+          }
           SalonStore.saveBlackFridayCampaign(mapped);
           broadcastSync("black_friday_campaign_saved", mapped.id);
           return mapped;
@@ -2203,6 +2221,9 @@ export class SupabaseDataService {
           console.warn("Error updating Black Friday campaign in Supabase:", error);
         } else if (dbData) {
           const mapped = this.mapBlackFridayCampaign(dbData);
+          if (data.isActive === true && mapped.orgId) {
+            await this.deactivateOtherSupabaseBlackFridayCampaigns(mapped.orgId, mapped.id);
+          }
           SalonStore.saveBlackFridayCampaign(mapped);
           broadcastSync("black_friday_campaign_saved", mapped.id);
           return mapped;

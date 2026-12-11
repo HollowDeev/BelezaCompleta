@@ -838,6 +838,28 @@ export class SalonStore {
     return updated;
   }
 
+  static deactivateBlackFridayCampaigns(orgId: string, exceptId?: string): void {
+    const list = this.getBlackFridayCampaigns();
+    const isMatch = (cOrg: string) =>
+      cOrg === orgId ||
+      (orgId === "org-gleicy-ronha" && cOrg === "11111111-1111-4111-8111-111111111111") ||
+      (cOrg === "org-gleicy-ronha" && orgId === "11111111-1111-4111-8111-111111111111");
+
+    const now = new Date().toISOString();
+    let changed = false;
+    list.forEach((c) => {
+      if (isMatch(c.orgId) && c.id !== exceptId && c.isActive) {
+        c.isActive = false;
+        c.updatedAt = now;
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      setStorageItem("black_friday_campaigns", list);
+    }
+  }
+
   static resetToDefaults(): void {
     if (typeof window === "undefined") return;
     localStorage.removeItem(STORAGE_KEY_PREFIX + "organization");

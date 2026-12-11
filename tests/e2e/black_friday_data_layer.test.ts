@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { readFileSync, existsSync } from "fs";
 import { resolve } from "path";
 import { SalonStore } from "@/lib/storage/localStore";
@@ -311,6 +311,65 @@ describe("Milestone M1: Black Friday Data Layer & Types", () => {
       expect(typeof serviceInstance.getBlackFridayCampaign).toBe("function");
       expect(typeof serviceInstance.createBlackFridayCampaign).toBe("function");
       expect(typeof serviceInstance.updateBlackFridayCampaign).toBe("function");
+    });
+
+    it("should deactivate cached local campaigns via SalonStore.deactivateBlackFridayCampaigns", () => {
+      SalonStore.saveBlackFridayCampaign({
+        id: "bf-cached-active",
+        orgId: DEFAULT_ORG_ID,
+        name: "Black Friday Cacheada",
+        isActive: true,
+        restrictSchedule: false,
+        restrictedDates: [],
+        servicesConfig: [],
+      });
+
+      expect(SalonStore.getActiveBlackFridayCampaign(DEFAULT_ORG_ID)).not.toBeNull();
+
+      SalonStore.deactivateBlackFridayCampaigns(DEFAULT_ORG_ID);
+      expect(SalonStore.getActiveBlackFridayCampaign(DEFAULT_ORG_ID)).toBeNull();
+    });
+
+    it("should return null and clear stale local cache when Supabase confirms no active campaign", async () => {
+      SalonStore.saveBlackFridayCampaign({
+        id: "bf-stale-active",
+        orgId: DEFAULT_ORG_ID,
+        name: "Black Friday Antiga",
+        isActive: true,
+        restrictSchedule: false,
+        restrictedDates: [],
+        servicesConfig: [],
+      });
+
+      vi.resetModules();
+      vi.doMock("@/lib/supabase/client", () => ({
+        isSupabaseConfigured: true,
+        supabase: {
+          from: () => ({
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  order: () => ({
+                    limit: () => ({
+                      maybeSingle: async () => ({ data: null, error: null }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        },
+      }));
+
+      try {
+        const { SupabaseDataService: MockedService } = await import("@/lib/supabase/api");
+        const active = await MockedService.getActiveBlackFridayCampaign(DEFAULT_ORG_ID);
+        expect(active).toBeNull();
+        expect(SalonStore.getActiveBlackFridayCampaign(DEFAULT_ORG_ID)).toBeNull();
+      } finally {
+        vi.doUnmock("@/lib/supabase/client");
+        vi.resetModules();
+      }
     });
   });
 });
