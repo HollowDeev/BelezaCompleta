@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/supabase/authContext";
 import { SupabaseDataService } from "@/lib/supabase/api";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase/client";
+import { SalonStore } from "@/lib/storage/localStore";
 import { subscribeToSync } from "@/lib/sync/syncBus";
 
 import { Sidebar, AdminTab } from "@/components/layout/Sidebar";
@@ -20,6 +21,8 @@ import { NewAppointmentModal } from "@/components/admin/NewAppointmentModal";
 import { FloatingPill } from "@/components/admin/FloatingPill";
 import { AvailabilityManagerView } from "@/components/admin/AvailabilityManagerView";
 import { PreReservationQueue } from "@/components/admin/PreReservationQueue";
+import { CancellationRequestsView } from "@/components/admin/CancellationRequestsView";
+import { CancellationRequest } from "@/types/cancellation";
 import { ProposalBuilderModal } from "@/components/proposal/ProposalBuilderModal";
 import { SalonSettingsView } from "@/components/admin/SalonSettingsView";
 import { BlackFridayManager } from "@/components/admin/BlackFridayManager";
@@ -53,6 +56,7 @@ import {
   GraduationCap,
   MessageCircle,
   Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import { formatBRL, generateWhatsAppLink } from "@/lib/utils";
 import { getPendingUntriagedBadgeCount } from "@/lib/appointments/badges";
@@ -64,7 +68,33 @@ import Link from "next/link";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, profile, role, loading: authLoading, signOut } = useAuth();
+  const { user, profile, role, session, loading: authLoading, signOut } = useAuth();
+  const [dashboardToast, setDashboardToast] = useState<{
+    message: string;
+    type: "success" | "error";
+    whatsappLink?: string;
+  } | null>(null);
+
+  const showDashboardToast = (
+    message: string,
+    type: "success" | "error" = "success",
+    whatsappLink?: string
+  ) => {
+    setDashboardToast({ message, type, whatsappLink });
+    setTimeout(() => {
+      setDashboardToast((curr) => (curr?.message === message ? null : curr));
+    }, 7000);
+  };
+
+  const getDashboardAuthHeaders = async (): Promise<Record<string, string>> => {
+    if (!isSupabaseConfigured || !supabase) return {};
+    let token = session?.access_token;
+    if (!token) {
+      const { data } = await supabase.auth.getSession();
+      token = data?.session?.access_token;
+    }
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
 
   // Estados principais da aplicação
   const [adminTab, setAdminTab] = useState<AdminTab>("operacao");
@@ -82,6 +112,7 @@ export default function DashboardPage() {
   const [clients, setClients] = useState<SalonClient[]>([]);
   const [preReservations, setPreReservations] = useState<PreReservation[]>([]);
   const [availableDays, setAvailableDays] = useState<AvailableDay[]>([]);
+  const [cancellationRequests, setCancellationRequests] = useState<CancellationRequest[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(true);
 
   // Modais e visualizadores
@@ -269,7 +300,8 @@ export default function DashboardPage() {
   const refreshAll = async () => {
     setIsLoadingData(true);
     try {
-      const [org, profs, srvs, forms, subs, props, tpls, apts, preRes, avDays] = await Promise.all([
+      const authHeaders = await getDashboardAuthHeaders();
+      const [org, profs, srvs, forms, subs, props, tpls, apts, preRes, avDays, cancelRes] = await Promise.all([
         SupabaseDataService.getOrganization(),
         SupabaseDataService.getProfiles(),
         SupabaseDataService.getServices(),
@@ -280,6 +312,9 @@ export default function DashboardPage() {
         SupabaseDataService.getAppointments(),
         SupabaseDataService.getPreReservations("11111111-1111-4111-8111-111111111111"),
         SupabaseDataService.getAvailableDays("58f26242-1e53-432e-b924-dea25ee2068a"),
+        fetch("/api/dashboard/cancellations", { headers: authHeaders })
+          .then((r) => (r.ok ? r.json() : { requests: [] }))
+          .catch(() => ({ requests: [] })),
       ]);
 
       const clis = await SupabaseDataService.getClients(apts, subs, preRes || []);
@@ -295,6 +330,7 @@ export default function DashboardPage() {
       setClients(clis);
       setPreReservations(preRes || []);
       setAvailableDays(avDays || []);
+      setCancellationRequests(Array.isArray(cancelRes?.requests) ? cancelRes.requests : []);
 
       if (profile?.dashboardMode) {
         setDashboardMode(profile.dashboardMode);
@@ -411,6 +447,17 @@ export default function DashboardPage() {
       )
       .on(
         "postgres_changes",
+        { event: "*", schema: "public", table: "cancellation_requests" },
+        async () => {
+          try {
+            await refreshAll();
+          } catch (e) {
+            console.error("Erro ao atualizar pedidos de cancelamento em realtime:", e);
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
         { event: "*", schema: "public", table: "salon_clients" },
         async () => {
           try {
@@ -458,27 +505,185 @@ export default function DashboardPage() {
     setIsNewAppointmentModalOpen(true);
   };
 
-  // Confirmar agendamento e abrir WhatsApp com mensagem padrão (R4.2)
+  // Confirmar agendamento e abrir WhatsApp com mensagem padrão (R3, R4.2)
   const handleConfirmAppointment = async (apt: Appointment) => {
-    const confirmedApt: Appointment = {
-      ...apt,
-      status: "confirmed",
-    };
-    await SupabaseDataService.saveAppointment(confirmedApt);
-    await refreshAll();
-
+    const reviewer = profile?.name || "Gleicy Ronha";
     const template = organization?.settings?.defaultConfirmationMessage || DEFAULT_CONFIRMATION_MESSAGE;
-    const msg = interpolateMessageTokens(template, {
+    const fallbackMsg = interpolateMessageTokens(template, {
       cliente: apt.clientName,
       servico: apt.serviceTitle,
       data: apt.date,
       horario: apt.startTime,
       valor: formatBRL(apt.price),
     });
+
+    if (isSupabaseConfigured) {
+      try {
+        const authHeaders = await getDashboardAuthHeaders();
+        const res = await fetch("/api/dashboard/appointments/confirmations", {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...authHeaders,
+          },
+          body: JSON.stringify({
+            appointmentId: apt.id,
+            decision: "confirm",
+            reviewedBy: reviewer,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success) {
+          showDashboardToast(
+            data?.error || "Não foi possível confirmar este agendamento.",
+            "error"
+          );
+          await refreshAll();
+          return;
+        }
+
+        await refreshAll();
+        showDashboardToast("Agendamento confirmado na agenda!", "success");
+
+        const waLink =
+          data.whatsappLink ||
+          (apt.clientPhone ? generateWhatsAppLink(apt.clientPhone, fallbackMsg) : "");
+        if (waLink && typeof window !== "undefined") {
+          window.open(waLink, "_blank", "noopener,noreferrer");
+        }
+      } catch (err) {
+        console.error("Erro ao confirmar agendamento:", err);
+        showDashboardToast("Erro de conexão ao confirmar agendamento.", "error");
+      }
+      return;
+    }
+
+    // Fallback local quando Supabase não está configurado
+    const existing = SalonStore.getAppointments().find((a) => a.id === apt.id);
+    if (!existing || existing.status !== "pending_confirmation") {
+      showDashboardToast("Este agendamento não está mais aguardando confirmação.", "error");
+      await refreshAll();
+      return;
+    }
+
+    const hasPendingCancellation = SalonStore.getCancellationRequests("pending").some(
+      (r) => r.appointmentId === apt.id
+    );
+    if (hasPendingCancellation) {
+      showDashboardToast(
+        "Existe uma solicitação de cancelamento pendente da cliente para este horário. Analise o cancelamento antes de confirmar.",
+        "error"
+      );
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    SalonStore.saveAppointment({
+      ...existing,
+      status: "confirmed",
+      confirmedAt: nowIso,
+      reviewedAt: nowIso,
+      reviewedBy: reviewer,
+      declineReason: undefined,
+    });
+    await refreshAll();
+    showDashboardToast("Agendamento confirmado na agenda!", "success");
+
     if (apt.clientPhone && typeof window !== "undefined") {
-      const waLink = generateWhatsAppLink(apt.clientPhone, msg);
+      const waLink = generateWhatsAppLink(apt.clientPhone, fallbackMsg);
       window.open(waLink, "_blank", "noopener,noreferrer");
     }
+  };
+
+  // Recusar agendamento pendente com motivo opcional (R3)
+  const handleDeclineAppointment = async (apt: Appointment, declineReason?: string) => {
+    const reviewer = profile?.name || "Gleicy Ronha";
+    const trimmedReason = (declineReason || "").trim();
+
+    if (isSupabaseConfigured) {
+      try {
+        const authHeaders = await getDashboardAuthHeaders();
+        const res = await fetch("/api/dashboard/appointments/confirmations", {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...authHeaders,
+          },
+          body: JSON.stringify({
+            appointmentId: apt.id,
+            decision: "decline",
+            declineReason: trimmedReason,
+            reviewedBy: reviewer,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success) {
+          showDashboardToast(
+            data?.error || "Não foi possível recusar este agendamento.",
+            "error"
+          );
+          await refreshAll();
+          return;
+        }
+
+        await refreshAll();
+        showDashboardToast(
+          "Agendamento recusado e horário liberado na agenda!",
+          "success",
+          data.whatsappLink || undefined
+        );
+      } catch (err) {
+        console.error("Erro ao recusar agendamento:", err);
+        showDashboardToast("Erro de conexão ao recusar agendamento.", "error");
+      }
+      return;
+    }
+
+    // Fallback local quando Supabase não está configurado
+    const existing = SalonStore.getAppointments().find((a) => a.id === apt.id);
+    if (!existing || existing.status !== "pending_confirmation") {
+      showDashboardToast("Este agendamento não está mais aguardando confirmação.", "error");
+      await refreshAll();
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    SalonStore.saveAppointment({
+      ...existing,
+      status: "declined",
+      declinedAt: nowIso,
+      reviewedAt: nowIso,
+      reviewedBy: reviewer,
+      declineReason: trimmedReason || undefined,
+    });
+
+    const pendingCancellations = SalonStore.getCancellationRequests("pending").filter(
+      (r) => r.appointmentId === apt.id
+    );
+    for (const cr of pendingCancellations) {
+      SalonStore.updateCancellationRequest(cr.id, {
+        status: "rejected",
+        adminResponse:
+          "Solicitação encerrada automaticamente porque o agendamento pendente foi recusado pela profissional.",
+        reviewedBy: reviewer,
+        reviewedAt: nowIso,
+      });
+    }
+
+    const firstName = (apt.clientName || "Cliente").trim().split(/\s+/)[0] || "Cliente";
+    const [y, m, d] = (apt.date || "").split("-");
+    const dateBr = d && m && y ? `${d}/${m}/${y}` : apt.date;
+    const declineMsg = trimmedReason
+      ? `Olá, ${firstName}! Aqui é da equipe da Gleicy Ronha. Sobre a sua solicitação de agendamento para *${apt.serviceTitle}* no dia *${dateBr}* às *${apt.startTime}*, infelizmente não conseguimos confirmar este horário.\n\nMotivo: ${trimmedReason}\n\nSe quiser escolher outro dia ou horário disponível, estaremos à disposição!`
+      : `Olá, ${firstName}! Aqui é da equipe da Gleicy Ronha. Sobre a sua solicitação de agendamento para *${apt.serviceTitle}* no dia *${dateBr}* às *${apt.startTime}*, infelizmente não conseguimos confirmar este horário no momento.\n\nPor favor, responda por aqui ou acesse nossa agenda para escolher outro horário disponível!`;
+    const waLink = apt.clientPhone ? generateWhatsAppLink(apt.clientPhone, declineMsg) : undefined;
+
+    await refreshAll();
+    showDashboardToast(
+      "Agendamento recusado e horário liberado na agenda!",
+      "success",
+      waLink
+    );
   };
 
   // Aprovação Direta de Triagem sem Proposta Comercial (R10.1)
@@ -702,6 +907,7 @@ export default function DashboardPage() {
   const pendingTriageCount = triageSubmissions.filter((s) => s.status === "pending_review").length;
   const pendingPreReservationsCount = preReservations.filter((p) => p.status === "pending").length;
   const pendingConfirmationsCount = getPendingUntriagedBadgeCount(appointments);
+  const pendingCancellationsCount = cancellationRequests.filter((c) => c.status === "pending").length;
 
   return (
     <div className="min-h-screen bg-[#FCF5EB] text-[#1D3D3C] flex relative overflow-x-hidden">
@@ -728,6 +934,7 @@ export default function DashboardPage() {
         pendingTriageCount={pendingTriageCount}
         pendingPreReservationsCount={pendingPreReservationsCount}
         pendingConfirmationsCount={pendingConfirmationsCount}
+        pendingCancellationsCount={pendingCancellationsCount}
         role={role}
       />
 
@@ -917,6 +1124,7 @@ export default function DashboardPage() {
                 if (prop) setViewingProposalModal(prop);
               }}
               onConfirmAppointment={handleConfirmAppointment}
+              onDeclineAppointment={handleDeclineAppointment}
               onEditAppointment={handleEditAppointment}
               dailyTargetRevenue={organization?.settings?.dailyTargetRevenue || 1500}
             />
@@ -934,6 +1142,7 @@ export default function DashboardPage() {
               }}
               onEditAppointment={handleEditAppointment}
               onConfirmAppointment={handleConfirmAppointment}
+              onDeclineAppointment={handleDeclineAppointment}
               onSelectProposal={(propId: string) => {
                 const prop = proposals.find((p) => p.id === propId);
                 if (prop) setViewingProposalModal(prop);
@@ -1015,6 +1224,14 @@ export default function DashboardPage() {
                 }}
               />
             </div>
+          )}
+
+          {adminTab === "cancelamentos" && (
+            <CancellationRequestsView
+              requests={cancellationRequests}
+              onRefresh={refreshAll}
+              reviewerName={profile?.name || "Gleicy Ronha"}
+            />
           )}
 
           {adminTab === "triagens" && (
@@ -1376,6 +1593,36 @@ export default function DashboardPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Toast Flutuante de Confirmação / Recusa do Dashboard */}
+      {dashboardToast && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold flex flex-wrap items-center gap-3 max-w-md ${
+            dashboardToast.type === "success"
+              ? "bg-emerald-900 text-white border-emerald-700"
+              : "bg-rose-900 text-white border-rose-700"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {dashboardToast.type === "success" ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
+            )}
+            <span>{dashboardToast.message}</span>
+          </div>
+          {dashboardToast.whatsappLink && (
+            <a
+              href={dashboardToast.whatsappLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2.5 py-1 rounded-lg bg-white text-[#1D3D3C] hover:bg-amber-50 font-extrabold text-[11px] flex items-center gap-1 shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Avisar no WhatsApp</span>
+            </a>
+          )}
         </div>
       )}
     </div>

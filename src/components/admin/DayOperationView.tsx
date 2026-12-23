@@ -16,6 +16,8 @@ import {
   TrendingUp,
   CheckCircle2,
   Edit3,
+  XCircle,
+  X,
 } from "lucide-react";
 
 interface DayOperationViewProps {
@@ -27,7 +29,8 @@ interface DayOperationViewProps {
   onOpenNewAppointment: () => void;
   onOpenQuickProposal: (submission?: TriageSubmission) => void;
   onViewProposal: (proposalId: string) => void;
-  onConfirmAppointment?: (appointment: Appointment) => void;
+  onConfirmAppointment?: (appointment: Appointment) => Promise<void> | void;
+  onDeclineAppointment?: (appointment: Appointment, declineReason?: string) => Promise<void> | void;
   onEditAppointment?: (appointment: Appointment) => void;
   dailyTargetRevenue?: number;
 }
@@ -42,14 +45,21 @@ export function DayOperationView({
   onOpenQuickProposal,
   onViewProposal,
   onConfirmAppointment,
+  onDeclineAppointment,
   onEditAppointment,
   dailyTargetRevenue = 1500,
 }: DayOperationViewProps) {
+  const [declineModalApt, setDeclineModalApt] = useState<Appointment | null>(null);
+  const [declineReasonInput, setDeclineReasonInput] = useState("");
+  const [processingAptId, setProcessingAptId] = useState<string | null>(null);
+
   // Filtra agendamentos do dia selecionado (apenas agendamentos reais/confirmados)
   const todayAppointments = appointments.filter(
     (a) =>
       a.date === selectedDate &&
       a.status !== "cancelled" &&
+      a.status !== "declined" &&
+      a.status !== "pending_confirmation" &&
       a.status !== "pending_proposal" &&
       a.status !== "uncommitted_quote" &&
       !a.isUncommittedQuote
@@ -275,7 +285,7 @@ export function DayOperationView({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-center">
+                <div className="flex flex-wrap items-center gap-2 self-end sm:self-center">
                   {onEditAppointment && (
                     <button
                       type="button"
@@ -286,11 +296,33 @@ export function DayOperationView({
                       <span>Editar</span>
                     </button>
                   )}
+                  {onDeclineAppointment && (
+                    <button
+                      type="button"
+                      disabled={processingAptId === apt.id}
+                      onClick={() => {
+                        setDeclineModalApt(apt);
+                        setDeclineReasonInput("");
+                      }}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center gap-1 transition-all disabled:opacity-50"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Recusar</span>
+                    </button>
+                  )}
                   {onConfirmAppointment && (
                     <button
                       type="button"
-                      onClick={() => onConfirmAppointment(apt)}
-                      className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs flex items-center gap-1.5 transition-all active:scale-95"
+                      disabled={processingAptId === apt.id}
+                      onClick={async () => {
+                        setProcessingAptId(apt.id);
+                        try {
+                          await onConfirmAppointment(apt);
+                        } finally {
+                          setProcessingAptId(null);
+                        }
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-50"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Confirmar &amp; Abrir WhatsApp</span>
@@ -342,6 +374,89 @@ export function DayOperationView({
           onOpenNewAppointment={onOpenNewAppointment}
         />
       </div>
+
+      {/* Modal de Recusa com Motivo Opcional */}
+      {declineModalApt && onDeclineAppointment && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="day-decline-modal-title"
+        >
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-[#D8D0BD] shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] uppercase tracking-widest font-bold text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
+                  Recusar Solicitação
+                </span>
+                <h3
+                  id="day-decline-modal-title"
+                  className="font-editorial text-xl font-bold text-[#1D3D3C] mt-1.5"
+                >
+                  {declineModalApt.clientName}
+                </h3>
+                <p className="text-xs text-[#736455]">
+                  {declineModalApt.serviceTitle} • {declineModalApt.date} às {declineModalApt.startTime}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeclineModalApt(null)}
+                className="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+                aria-label="Fechar modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-[#1D3D3C]">
+                Motivo da recusa (opcional — visível para a cliente)
+              </label>
+              <textarea
+                rows={3}
+                value={declineReasonInput}
+                onChange={(e) => setDeclineReasonInput(e.target.value)}
+                placeholder="Ex: Horário indisponível para este procedimento, podemos reagendar para amanhã às 14h."
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F2] border border-[#D8D0BD] text-xs text-[#1D3D3C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C7A03A]"
+              />
+              <p className="text-[11px] text-stone-500">
+                Ao recusar, o horário volta a ficar disponível imediatamente na agenda online.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeclineModalApt(null)}
+                className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition-all"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                disabled={processingAptId === declineModalApt.id}
+                onClick={async () => {
+                  const target = declineModalApt;
+                  const reason = declineReasonInput.trim() || undefined;
+                  setProcessingAptId(target.id);
+                  try {
+                    await onDeclineAppointment(target, reason);
+                    setDeclineModalApt(null);
+                    setDeclineReasonInput("");
+                  } finally {
+                    setProcessingAptId(null);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold flex items-center gap-1.5 transition-all disabled:opacity-50"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>{processingAptId === declineModalApt.id ? "Recusando..." : "Confirmar Recusa"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -23,6 +23,10 @@ const APPOINTMENT_STATUS_BADGES: Record<AppointmentStatus, StatusBadgeInfo> = {
     label: "Cancelado",
     className: "bg-rose-100 text-rose-800 border border-rose-300",
   },
+  declined: {
+    label: "Recusado pela Gleicy",
+    className: "bg-rose-100 text-rose-800 border border-rose-300",
+  },
   pending_triage: {
     label: "Aguardando Triagem",
     className: "bg-amber-50 text-amber-900 border border-amber-200",

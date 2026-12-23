@@ -18,12 +18,14 @@ import {
   Sliders,
   Users,
   Settings,
+  XCircle,
 } from "lucide-react";
 
 export type AdminTab =
   | "operacao"
   | "agenda"
   | "abertura-agenda"
+  | "cancelamentos"
   | "triagens"
   | "propostas"
   | "clientes"
@@ -40,6 +42,7 @@ interface SidebarProps {
   pendingTriageCount: number;
   pendingPreReservationsCount?: number;
   pendingConfirmationsCount?: number;
+  pendingCancellationsCount?: number;
   role?: string | null;
 }
 
@@ -49,6 +52,7 @@ export function Sidebar({
   pendingTriageCount,
   pendingPreReservationsCount = 0,
   pendingConfirmationsCount = 0,
+  pendingCancellationsCount = 0,
   role,
 }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -75,6 +79,13 @@ export function Sidebar({
       icon: CalendarCheck,
       badge: pendingPreReservationsCount > 0 ? `${pendingPreReservationsCount}` : undefined,
       badgeColor: "bg-[#FCF9F0] text-[#80611F] border border-[#C7A03A]/60 font-bold animate-pulse",
+    },
+    {
+      id: "cancelamentos" as AdminTab,
+      label: "Cancelamentos",
+      icon: XCircle,
+      badge: pendingCancellationsCount > 0 ? `${pendingCancellationsCount}` : undefined,
+      badgeColor: "bg-rose-50 text-rose-800 border border-rose-300 font-bold animate-pulse",
     },
     {
       id: "black-friday" as AdminTab,

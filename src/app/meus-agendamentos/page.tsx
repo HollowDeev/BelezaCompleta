@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { LuxuryProposal } from "@/types/proposal";
 import { Appointment } from "@/types/appointment";
+import { CancellationRequest } from "@/types/cancellation";
 import { formatBRL } from "@/lib/utils";
 import { formatBrazilianPhoneInput, isPlaceholderBrazilianPhone, normalizeBrazilianPhone } from "@/lib/phone";
 import { getAppointmentStatusBadge, getProposalStatusBadge } from "@/lib/appointments/badges";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { canRequestCancellation } from "@/lib/cancellationRequests";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase/client";
 import { SalonStore } from "@/lib/storage/localStore";
 import {
   Calendar,
@@ -19,6 +21,13 @@ import {
   Search,
   ShieldCheck,
   RefreshCw,
+  Lock,
+  XCircle,
+  CheckCircle2,
+  AlertCircle,
+  MessageCircle,
+  X,
+  Send,
 } from "lucide-react";
 
 export default function MeusAgendamentosPage() {
@@ -26,63 +35,106 @@ export default function MeusAgendamentosPage() {
   const [searchedPhone, setSearchedPhone] = useState("");
   const [proposals, setProposals] = useState<LuxuryProposal[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [cancellationRequests, setCancellationRequests] = useState<CancellationRequest[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"todos" | "agendamentos" | "propostas">("todos");
 
-  const handleSearchWithPhone = async (phoneToSearch: string) => {
-    const clean = normalizeBrazilianPhone(phoneToSearch);
-    if (clean.length < 10 || isPlaceholderBrazilianPhone(clean)) {
-      setValidationError("Informe seu WhatsApp completo com DDD (mínimo 10 dígitos).");
-      return;
-    }
+  // Autenticação da cliente (telefone + senha) para solicitar cancelamento
+  const [sessionPassword, setSessionPassword] = useState("");
+  const [isClientAuthenticated, setIsClientAuthenticated] = useState(false);
+  const [cancelModalApt, setCancelModalApt] = useState<Appointment | null>(null);
+  const [cancelAuthMode, setCancelAuthMode] = useState<"login" | "register">("login");
+  const [cancelPassword, setCancelPassword] = useState("");
+  const [cancelName, setCancelName] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelSuccessMsg, setCancelSuccessMsg] = useState<string | null>(null);
 
-    setValidationError(null);
-    setLoading(true);
-    setSearchedPhone(formatBrazilianPhoneInput(clean) || phoneToSearch);
-    setHasSearched(true);
-
-    try {
-      const response = await fetch("/api/client-portal/lookup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: clean }),
-      });
-
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        setValidationError(
-          data?.error || "Não foi possível consultar este telefone. Verifique o número e tente novamente."
-        );
-        setProposals([]);
-        setAppointments([]);
+  const handleSearchWithPhone = useCallback(
+    async (phoneToSearch: string, options?: { silent?: boolean }) => {
+      const clean = normalizeBrazilianPhone(phoneToSearch);
+      if (clean.length < 10 || isPlaceholderBrazilianPhone(clean)) {
+        if (!options?.silent) {
+          setValidationError("Informe seu WhatsApp completo com DDD (mínimo 10 dígitos).");
+        }
         return;
       }
 
-      let fetchedProposals: LuxuryProposal[] = Array.isArray(data?.proposals) ? data.proposals : [];
-      let fetchedAppointments: Appointment[] = Array.isArray(data?.appointments) ? data.appointments : [];
-
-      // Em modo local sem Supabase configurado, consulta também registros salvos no navegador
-      if (!isSupabaseConfigured && fetchedProposals.length === 0 && fetchedAppointments.length === 0) {
-        fetchedProposals = SalonStore.getProposalsByClientPhone(clean);
-        fetchedAppointments = SalonStore.getAppointmentsByClientPhone(clean);
+      if (!options?.silent) {
+        setValidationError(null);
+        setLoading(true);
+        setSearchedPhone(formatBrazilianPhoneInput(clean) || phoneToSearch);
+        setHasSearched(true);
       }
 
-      setProposals(fetchedProposals);
-      setAppointments(fetchedAppointments);
+      try {
+        const response = await fetch("/api/client-portal/lookup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: clean }),
+        });
 
-      if (typeof window !== "undefined") {
-        localStorage.setItem("glaicy_client_portal_phone", clean);
+        const data = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          if (!options?.silent) {
+            setValidationError(
+              data?.error ||
+                "Não foi possível consultar este telefone. Verifique o número e tente novamente."
+            );
+            setProposals([]);
+            setAppointments([]);
+            setCancellationRequests([]);
+          }
+          return;
+        }
+
+        let fetchedProposals: LuxuryProposal[] = Array.isArray(data?.proposals)
+          ? data.proposals
+          : [];
+        let fetchedAppointments: Appointment[] = Array.isArray(data?.appointments)
+          ? data.appointments
+          : [];
+        let fetchedCancellations: CancellationRequest[] = Array.isArray(
+          data?.cancellationRequests
+        )
+          ? data.cancellationRequests
+          : [];
+
+        // Em modo local sem Supabase configurado, consulta também registros salvos no navegador
+        if (
+          !isSupabaseConfigured &&
+          fetchedProposals.length === 0 &&
+          fetchedAppointments.length === 0
+        ) {
+          fetchedProposals = SalonStore.getProposalsByClientPhone(clean);
+          fetchedAppointments = SalonStore.getAppointmentsByClientPhone(clean);
+          fetchedCancellations = SalonStore.getCancellationRequestsByClientPhone(clean);
+        }
+
+        setProposals(fetchedProposals);
+        setAppointments(fetchedAppointments);
+        setCancellationRequests(fetchedCancellations);
+
+        if (typeof window !== "undefined") {
+          localStorage.setItem("glaicy_client_portal_phone", clean);
+        }
+      } catch (err) {
+        console.error("Erro ao consultar agendamentos e propostas:", err);
+        if (!options?.silent) {
+          setValidationError("Erro de conexão ao consultar seus registros. Tente novamente.");
+        }
+      } finally {
+        if (!options?.silent) {
+          setLoading(false);
+        }
       }
-    } catch (err) {
-      console.error("Erro ao consultar agendamentos e propostas:", err);
-      setValidationError("Erro de conexão ao consultar seus registros. Tente novamente.");
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    []
+  );
 
   // Carrega telefone salvo no primeiro acesso da cliente apenas se válido (>= 10 dígitos)
   useEffect(() => {
@@ -98,7 +150,58 @@ export default function MeusAgendamentosPage() {
         }
       }
     }
-  }, []);
+  }, [handleSearchWithPhone]);
+
+  // Atualização em tempo real do perfil da cliente (Realtime + fallback polling 20s em aba visível + focus)
+  useEffect(() => {
+    if (!hasSearched || !searchedPhone) return;
+    const clean = normalizeBrazilianPhone(searchedPhone);
+    if (clean.length < 10) return;
+
+    const silentRefresh = () => {
+      handleSearchWithPhone(clean, { silent: true });
+    };
+
+    const handleWindowFocus = () => {
+      silentRefresh();
+    };
+    window.addEventListener("focus", handleWindowFocus);
+
+    const pollInterval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        silentRefresh();
+      }
+    }, 20000);
+
+    let channel: any = null;
+    if (isSupabaseConfigured && supabase) {
+      channel = supabase
+        .channel(`client-portal-cancellations-${clean}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "cancellation_requests" },
+          () => {
+            silentRefresh();
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "appointments" },
+          () => {
+            silentRefresh();
+          }
+        )
+        .subscribe();
+    }
+
+    return () => {
+      window.removeEventListener("focus", handleWindowFocus);
+      clearInterval(pollInterval);
+      if (channel && supabase) {
+        supabase.removeChannel(channel);
+      }
+    };
+  }, [hasSearched, searchedPhone, handleSearchWithPhone]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,10 +213,95 @@ export default function MeusAgendamentosPage() {
     setSearchedPhone("");
     setProposals([]);
     setAppointments([]);
+    setCancellationRequests([]);
     setHasSearched(false);
     setValidationError(null);
+    setSessionPassword("");
+    setIsClientAuthenticated(false);
     if (typeof window !== "undefined") {
       localStorage.removeItem("glaicy_client_portal_phone");
+    }
+  };
+
+  const openCancelModal = (apt: Appointment) => {
+    setCancelModalApt(apt);
+    setCancelError(null);
+    setCancelReason("");
+    setCancelAuthMode("login");
+    setCancelName(apt.clientName || "");
+    setCancelPassword(sessionPassword || "");
+  };
+
+  const handleSubmitCancellation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelModalApt) return;
+
+    const effectivePassword = (isClientAuthenticated ? sessionPassword : cancelPassword).trim();
+    const targetPhone = normalizeBrazilianPhone(searchedPhone || phone || cancelModalApt.clientPhone);
+
+    if (!effectivePassword) {
+      setCancelError("Informe sua senha de acesso para confirmar sua identidade.");
+      return;
+    }
+
+    if (cancelReason.trim().length < 5) {
+      setCancelError("Por favor, escreva uma justificativa com pelo menos 5 caracteres.");
+      return;
+    }
+
+    setCancelSubmitting(true);
+    setCancelError(null);
+
+    try {
+      // Se estiver em modo primeiro acesso (register), cria/atualiza o cadastro da cliente antes
+      if (!isClientAuthenticated && cancelAuthMode === "register") {
+        const regRes = await fetch("/api/public/client-auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "register",
+            phone: targetPhone,
+            password: effectivePassword,
+            name: (cancelName || cancelModalApt.clientName || "Cliente").trim(),
+          }),
+        });
+        const regData = await regRes.json().catch(() => null);
+        if (!regRes.ok || !regData?.success) {
+          setCancelError(regData?.message || "Não foi possível criar sua senha de acesso.");
+          setCancelSubmitting(false);
+          return;
+        }
+      }
+
+      const res = await fetch("/api/client-portal/cancellations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: targetPhone,
+          password: effectivePassword,
+          appointmentId: cancelModalApt.id,
+          reason: cancelReason.trim(),
+        }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setCancelError(data?.error || "Não foi possível enviar o pedido de cancelamento.");
+        setCancelSubmitting(false);
+        return;
+      }
+
+      setSessionPassword(effectivePassword);
+      setIsClientAuthenticated(true);
+      setCancelModalApt(null);
+      setCancelSuccessMsg("Solicitação de cancelamento enviada! A Gleicy foi notificada em tempo real.");
+      setTimeout(() => setCancelSuccessMsg(null), 6000);
+      await handleSearchWithPhone(targetPhone);
+    } catch (err) {
+      console.error("Erro ao enviar pedido de cancelamento:", err);
+      setCancelError("Erro de conexão ao enviar solicitação. Tente novamente.");
+    } finally {
+      setCancelSubmitting(false);
     }
   };
 
@@ -262,6 +450,12 @@ export default function MeusAgendamentosPage() {
         {/* Resultados Encontrados */}
         {hasSearched && !loading && (
           <div className="space-y-6 animate-fade-in">
+            {cancelSuccessMsg && (
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm font-semibold flex items-center gap-2.5 shadow-2xs">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>{cancelSuccessMsg}</span>
+              </div>
+            )}
             {/* Saudação à Cliente */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-3 border-b border-[#D8D0BD]/70 gap-2">
               <div className="flex items-center gap-2.5">
@@ -331,6 +525,13 @@ export default function MeusAgendamentosPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {appointments.map((apt) => {
                       const statusBadge = getAppointmentStatusBadge(apt.status);
+                      const latestCancelReq = cancellationRequests.find(
+                        (r) => r.appointmentId === apt.id
+                      );
+                      const cancelEligibility = canRequestCancellation(
+                        apt,
+                        cancellationRequests
+                      );
                       return (
                         <div
                           key={apt.id}
@@ -390,11 +591,90 @@ export default function MeusAgendamentosPage() {
                             )}
                           </div>
 
-                          <div className="pt-3 border-t border-[#D8D0BD]/60 flex items-center justify-between text-xs">
-                            <span className="text-stone-500">Investimento Total:</span>
-                            <span className="font-bold text-base text-[#1D3D3C]">
-                              {formatBRL(apt.price)}
-                            </span>
+                          <div className="pt-3 border-t border-[#D8D0BD]/60 space-y-3">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-stone-500">Investimento Total:</span>
+                              <span className="font-bold text-base text-[#1D3D3C]">
+                                {formatBRL(apt.price)}
+                              </span>
+                            </div>
+
+                            {apt.status === "pending_confirmation" && (
+                              <div className="p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs space-y-1">
+                                <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                                  <Clock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                                  <span>Horário pré-reservado — aguardando confirmação da Gleicy</span>
+                                </div>
+                                <p className="text-[11px] text-amber-900/90 leading-relaxed">
+                                  Este horário está reservado exclusivamente para você na agenda enquanto a Gleicy analisa sua solicitação. Assim que ela confirmar, o status será atualizado aqui automaticamente.
+                                </p>
+                              </div>
+                            )}
+
+                            {apt.status === "declined" && (
+                              <div className="p-3 rounded-xl bg-rose-50/90 border border-rose-200 text-rose-950 text-xs space-y-1">
+                                <div className="flex items-center gap-1.5 font-bold text-rose-800">
+                                  <XCircle className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+                                  <span>Recusado pela Gleicy</span>
+                                </div>
+                                <p className="text-[11px] text-rose-900/90 leading-relaxed">
+                                  {apt.declineReason && apt.declineReason.trim()
+                                    ? `Motivo informado pela Gleicy: ${apt.declineReason.trim()}`
+                                    : "A profissional não pôde confirmar este horário. Escolha uma nova data ou fale conosco no WhatsApp."}
+                                </p>
+                              </div>
+                            )}
+
+                            {latestCancelReq && (
+                              <div
+                                className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                                  latestCancelReq.status === "pending"
+                                    ? "bg-amber-50/90 border-amber-200 text-amber-900"
+                                    : latestCancelReq.status === "approved"
+                                      ? "bg-emerald-50/90 border-emerald-200 text-emerald-900"
+                                      : "bg-rose-50/90 border-rose-200 text-rose-900"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 font-bold">
+                                  <span className="flex items-center gap-1.5">
+                                    {latestCancelReq.status === "pending" ? (
+                                      <Clock className="w-3.5 h-3.5 text-amber-700" />
+                                    ) : latestCancelReq.status === "approved" ? (
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                                    ) : (
+                                      <AlertCircle className="w-3.5 h-3.5 text-rose-700" />
+                                    )}
+                                    {latestCancelReq.status === "pending"
+                                      ? "Cancelamento em análise pela Gleicy"
+                                      : latestCancelReq.status === "approved"
+                                        ? "Cancelamento aprovado"
+                                        : "Cancelamento não aprovado"}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] opacity-90">
+                                  <strong>Sua justificativa:</strong> {latestCancelReq.reason}
+                                </p>
+                                {latestCancelReq.adminResponse && (
+                                  <p className="text-[11px] pt-1 border-t border-current/15 flex items-start gap-1.5">
+                                    <MessageCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                    <span>
+                                      <strong>Resposta da Gleicy:</strong> {latestCancelReq.adminResponse}
+                                    </span>
+                                  </p>
+                                )}
+                              </div>
+                            )}
+
+                            {apt.status !== "declined" && cancelEligibility.allowed && (
+                              <button
+                                type="button"
+                                onClick={() => openCancelModal(apt)}
+                                className="w-full py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>Solicitar Cancelamento</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -496,6 +776,137 @@ export default function MeusAgendamentosPage() {
           </div>
         )}
       </main>
+
+      {/* Modal de Solicitação de Cancelamento com Login (Telefone + Senha) */}
+      {cancelModalApt && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-modal-title"
+        >
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-[#D8D0BD] shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] uppercase tracking-widest font-bold text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
+                  Pedido de Cancelamento
+                </span>
+                <h3
+                  id="cancel-modal-title"
+                  className="font-editorial text-xl font-bold text-[#1D3D3C] mt-1.5"
+                >
+                  {cancelModalApt.serviceTitle || "Atendimento Personalizado"}
+                </h3>
+                <p className="text-xs text-[#736455]">
+                  {formatDateDisplay(cancelModalApt.date)} às {cancelModalApt.startTime}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelModalApt(null)}
+                className="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+                aria-label="Fechar modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitCancellation} className="space-y-4">
+              {!isClientAuthenticated && (
+                <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#D8D0BD] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#1D3D3C] flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5 text-[#C7A03A]" />
+                      Confirme seu acesso
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCancelAuthMode((m) => (m === "login" ? "register" : "login"))
+                      }
+                      className="text-[11px] font-semibold text-[#80611F] underline hover:text-[#1D3D3C]"
+                    >
+                      {cancelAuthMode === "login"
+                        ? "Não tenho senha / Primeiro acesso"
+                        : "Já tenho senha"}
+                    </button>
+                  </div>
+
+                  {cancelAuthMode === "register" && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                        Seu Nome Completo
+                      </label>
+                      <input
+                        type="text"
+                        value={cancelName}
+                        onChange={(e) => setCancelName(e.target.value)}
+                        placeholder="Como deseja ser chamada"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8D0BD] text-xs text-[#1D3D3C] focus:outline-none focus:ring-2 focus:ring-[#C7A03A]"
+                        required
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                      {cancelAuthMode === "login"
+                        ? "Sua Senha de Acesso"
+                        : "Crie uma Senha de Acesso"}
+                    </label>
+                    <input
+                      type="password"
+                      value={cancelPassword}
+                      onChange={(e) => setCancelPassword(e.target.value)}
+                      placeholder="Digite sua senha"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8D0BD] text-xs text-[#1D3D3C] focus:outline-none focus:ring-2 focus:ring-[#C7A03A]"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-[#1D3D3C] mb-1.5">
+                  Justificativa do Cancelamento *
+                </label>
+                <textarea
+                  rows={3}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Conte brevemente o motivo (ex: imprevisto de trabalho, preciso remarcar para outra data...)"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F2] border border-[#D8D0BD] text-xs sm:text-sm text-[#1D3D3C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C7A03A]"
+                  required
+                />
+              </div>
+
+              {cancelError && (
+                <p role="alert" className="text-xs font-semibold text-rose-700 bg-rose-50 p-2.5 rounded-xl border border-rose-200">
+                  {cancelError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setCancelModalApt(null)}
+                  className="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition-all"
+                >
+                  Voltar
+                </button>
+                <button
+                  type="submit"
+                  disabled={cancelSubmitting}
+                  className="px-4 py-2.5 rounded-xl bg-[#1D3D3C] hover:bg-[#16302f] text-white text-xs font-bold flex items-center gap-1.5 transition-all disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5 text-[#C7A03A]" />
+                  <span>{cancelSubmitting ? "Enviando..." : "Enviar Solicitação"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Rodapé Elegante */}
       <footer className="border-t border-[#D8D0BD]/60 py-6 bg-white/70 text-center text-xs text-stone-500">

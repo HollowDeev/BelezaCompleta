@@ -509,12 +509,13 @@ describe("R1–R5: Normalização de Telefones, Isolamento da 'tati', Portal Ser
   // 5. Badges de Status em Português & /meus-agendamentos
   // =========================================================================
   describe("5. Portuguese Status Badges & /meus-agendamentos Page", () => {
-    it("translates all 9 AppointmentStatus and all 4 LuxuryProposal statuses to Portuguese", () => {
+    it("translates all 10 AppointmentStatus and all 4 LuxuryProposal statuses to Portuguese", () => {
       const expectedAppointments: Record<AppointmentStatus, string> = {
         pending_confirmation: "Aguardando Confirmação",
         confirmed: "Horário Confirmado ✓",
         completed: "Atendimento Concluído",
         cancelled: "Cancelado",
+        declined: "Recusado pela Gleicy",
         pending_triage: "Aguardando Triagem",
         pending_proposal: "Aguardando Proposta",
         proposal_sent: "Proposta Enviada",

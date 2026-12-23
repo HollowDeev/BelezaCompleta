@@ -80,18 +80,20 @@ export function LinearTimelineMaster({
     timeMarkers.push(m);
   }
 
-  // Agendamentos filtrados para o dia selecionado (apenas agendamentos reais/confirmados)
+  // Agendamentos filtrados para o dia selecionado (exclui cancelados, recusados e orçamentos)
   const dayAppointments = appointments.filter(
     (a) =>
       a.date === selectedDate &&
       a.status !== "cancelled" &&
+      a.status !== "declined" &&
       a.status !== "pending_proposal" &&
       a.status !== "uncommitted_quote" &&
       !a.isUncommittedQuote
   );
 
-  // Filtra agendamentos elegíveis: ativos agora OU que iniciam em até 5 minutos
+  // Filtra agendamentos confirmados/em atendimento elegíveis: ativos agora OU que iniciam em até 5 minutos
   const activeOrImminentAppointments = dayAppointments.filter((apt) => {
+    if (apt.status !== "confirmed" && apt.status !== "in_service") return false;
     if (!apt.stepBlocks || apt.stepBlocks.length === 0) return false;
     const firstStart = parseHHmmToMinutes(apt.stepBlocks[0].startTime);
     const lastEnd = parseHHmmToMinutes(apt.stepBlocks[apt.stepBlocks.length - 1].endTime);
@@ -99,9 +101,10 @@ export function LinearTimelineMaster({
     return simulatedMinutes >= firstStart - 5 && simulatedMinutes <= lastEnd;
   });
 
-  // Próximo agendamento futuro do dia (para o aviso caso nenhum esteja ativo no momento)
+  // Próximo agendamento futuro confirmado do dia (para o aviso caso nenhum esteja ativo no momento)
   const nextUpcomingAppointment = dayAppointments
     .filter((apt) => {
+      if (apt.status !== "confirmed" && apt.status !== "in_service") return false;
       if (!apt.stepBlocks || apt.stepBlocks.length === 0) return false;
       const firstStart = parseHHmmToMinutes(apt.stepBlocks[0].startTime);
       return firstStart > simulatedMinutes;
@@ -195,9 +198,10 @@ export function LinearTimelineMaster({
     return () => clearInterval(timer);
   }, [isManualScrub]);
 
-  // Efeito para disparar avisos sonoros sincronizados
+  // Efeito para disparar avisos sonoros sincronizados (restrito a confirmados / em atendimento)
   useEffect(() => {
     dayAppointments.forEach((apt) => {
+      if (apt.status !== "confirmed" && apt.status !== "in_service") return;
       const timing = getAppointmentTiming(apt);
       if (timing.status === "active") {
         if (timing.remainingSeconds <= 120 && timing.remainingSeconds > 115 && !warnedTwoMinutes.current[apt.id]) {
@@ -931,21 +935,26 @@ export function LinearTimelineMaster({
             </div>
           ) : (
             dayAppointments.map((apt) => {
-              // Verifica se a cliente está na cadeira agora ou em pausa agora
-              const activeStep = apt.stepBlocks?.find((s) => {
-                const sStart = parseHHmmToMinutes(s.startTime);
-                const sEnd = parseHHmmToMinutes(s.endTime);
-                return simulatedMinutes >= sStart && simulatedMinutes < sEnd;
-              });
+              const isPendingConfirmation = apt.status === "pending_confirmation";
+              // Verifica se a cliente está na cadeira agora ou em pausa agora (apenas para confirmados/em atendimento)
+              const activeStep = !isPendingConfirmation
+                ? apt.stepBlocks?.find((s) => {
+                    const sStart = parseHHmmToMinutes(s.startTime);
+                    const sEnd = parseHHmmToMinutes(s.endTime);
+                    return simulatedMinutes >= sStart && simulatedMinutes < sEnd;
+                  })
+                : undefined;
 
-              const isCurrentlyActiveInChair = activeStep?.type === "active";
-              const isCurrentlyInPause = activeStep?.type === "pause";
+              const isCurrentlyActiveInChair = !isPendingConfirmation && activeStep?.type === "active";
+              const isCurrentlyInPause = !isPendingConfirmation && activeStep?.type === "pause";
 
               return (
                 <div
                   key={apt.id}
                   className={`rounded-2xl border transition-all space-y-2.5 shadow-2xs overflow-hidden ${
-                    isCurrentlyActiveInChair
+                    isPendingConfirmation
+                      ? "bg-amber-50/40 border-amber-300"
+                      : isCurrentlyActiveInChair
                       ? "bg-white border-[#C59B27] ring-2 ring-[#C59B27]/20"
                       : isCurrentlyInPause
                       ? "bg-white border-amber-400 ring-2 ring-amber-400/20"
@@ -983,7 +992,12 @@ export function LinearTimelineMaster({
 
                     <div className="flex items-center space-x-2.5">
                       {/* Badge de Status em Tempo Real */}
-                      {isCurrentlyActiveInChair ? (
+                      {isPendingConfirmation ? (
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1 shadow-2xs">
+                          <Clock className="w-3 h-3 text-amber-700" />
+                          Aguardando Confirmação
+                        </span>
+                      ) : isCurrentlyActiveInChair ? (
                         <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#2D1914] text-[#DBAE3B] border border-[#C59B27] flex items-center gap-1 shadow-2xs">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                           Na Cadeira Agora
@@ -1057,11 +1071,12 @@ export function LinearTimelineMaster({
                           const blockWidthPx = stepDurationMin * pxPerMinute;
 
                           // Relação temporal com o simulatedMinutes (momento do ponteiro)
-                          const isPast = simulatedMinutes >= stepEndMin;
+                          const isPast = !isPendingConfirmation && simulatedMinutes >= stepEndMin;
                           const isCurrent =
+                            !isPendingConfirmation &&
                             simulatedMinutes >= stepStartMin &&
                             simulatedMinutes < stepEndMin;
-                          const isFuture = simulatedMinutes < stepStartMin;
+                          const isFuture = isPendingConfirmation || simulatedMinutes < stepStartMin;
                           const isPause = step.type === "pause";
 
                           return (

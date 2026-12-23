@@ -22,6 +22,8 @@ import {
   ChevronUp,
   MessageCircle,
   CheckCircle2,
+  XCircle,
+  X,
 } from "lucide-react";
 
 interface CalendarMasterViewProps {
@@ -30,7 +32,8 @@ interface CalendarMasterViewProps {
   onSelectDate: (date: string) => void;
   onNewAppointment: (prefilledDate?: string, prefilledTime?: string) => void;
   onEditAppointment?: (appointment: Appointment) => void;
-  onConfirmAppointment?: (appointment: Appointment) => void;
+  onConfirmAppointment?: (appointment: Appointment) => Promise<void> | void;
+  onDeclineAppointment?: (appointment: Appointment, declineReason?: string) => Promise<void> | void;
   onSelectProposal?: (proposalId: string) => void;
   defaultConfirmationMessage?: string;
 }
@@ -42,12 +45,16 @@ export function CalendarMasterView({
   onNewAppointment,
   onEditAppointment,
   onConfirmAppointment,
+  onDeclineAppointment,
   onSelectProposal,
   defaultConfirmationMessage,
 }: CalendarMasterViewProps) {
   const [viewMode, setViewMode] = useState<"mes" | "semana" | "dia" | "accordions">("mes");
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
   const [currentYearMonth, setCurrentYearMonth] = useState({ year: 2026, month: 11 });
+  const [declineModalApt, setDeclineModalApt] = useState<Appointment | null>(null);
+  const [declineReasonInput, setDeclineReasonInput] = useState("");
+  const [processingAptId, setProcessingAptId] = useState<string | null>(null);
 
   useEffect(() => {
     const now = new Date();
@@ -106,11 +113,12 @@ export function CalendarMasterView({
     }
   };
 
-  // Agendamentos filtrados para o dia selecionado (apenas agendamentos reais/confirmados)
+  // Agendamentos filtrados para o dia selecionado (exclui cancelados, recusados e orçamentos)
   const selectedDayAppointments = appointments.filter(
     (a) =>
       a.date === selectedDate &&
       a.status !== "cancelled" &&
+      a.status !== "declined" &&
       a.status !== "pending_proposal" &&
       a.status !== "uncommitted_quote" &&
       !a.isUncommittedQuote
@@ -127,6 +135,7 @@ export function CalendarMasterView({
     return appointments.filter(
       (a) =>
         a.status !== "cancelled" &&
+        a.status !== "declined" &&
         a.status !== "pending_proposal" &&
         a.status !== "uncommitted_quote" &&
         !a.isUncommittedQuote
@@ -265,6 +274,7 @@ export function CalendarMasterView({
                   (a) =>
                     a.date === dateStr &&
                     a.status !== "cancelled" &&
+                    a.status !== "declined" &&
                     a.status !== "pending_proposal" &&
                     a.status !== "uncommitted_quote" &&
                     !a.isUncommittedQuote
@@ -381,16 +391,39 @@ export function CalendarMasterView({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center">
+                    <div className="flex flex-wrap items-center gap-2 self-end sm:self-center">
                       {onConfirmAppointment && apt.status === "pending_confirmation" && (
                         <button
                           type="button"
-                          onClick={() => onConfirmAppointment(apt)}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-[11px] hover:bg-emerald-700 flex items-center gap-1 transition-colors"
+                          disabled={processingAptId === apt.id}
+                          onClick={async () => {
+                            setProcessingAptId(apt.id);
+                            try {
+                              await onConfirmAppointment(apt);
+                            } finally {
+                              setProcessingAptId(null);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-[11px] hover:bg-emerald-700 flex items-center gap-1 transition-colors disabled:opacity-50"
                           title="Confirmar Agendamento"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Confirmar</span>
+                        </button>
+                      )}
+                      {onDeclineAppointment && apt.status === "pending_confirmation" && (
+                        <button
+                          type="button"
+                          disabled={processingAptId === apt.id}
+                          onClick={() => {
+                            setDeclineModalApt(apt);
+                            setDeclineReasonInput("");
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[11px] hover:bg-rose-100 flex items-center gap-1 transition-colors disabled:opacity-50"
+                          title="Recusar Agendamento"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Recusar</span>
                         </button>
                       )}
                       {apt.clientPhone && (
@@ -453,6 +486,7 @@ export function CalendarMasterView({
                   (a) =>
                     a.date === day.dateStr &&
                     a.status !== "cancelled" &&
+                    a.status !== "declined" &&
                     a.status !== "pending_proposal" &&
                     a.status !== "uncommitted_quote" &&
                     !a.isUncommittedQuote
@@ -484,7 +518,7 @@ export function CalendarMasterView({
                       <div className="text-[11px] text-stone-400 text-center pt-8">Sem clientes</div>
                     ) : (
                       dayApts.map((apt) => (
-                        <div key={apt.id} className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E7DCCE] text-xs relative group">
+                        <div key={apt.id} className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E7DCCE] text-xs relative group space-y-1.5">
                           <div className="flex items-start justify-between gap-1">
                             <span className="font-bold text-[#2D1914] block truncate">{apt.clientName}</span>
                             {onEditAppointment && (
@@ -494,17 +528,60 @@ export function CalendarMasterView({
                                   e.stopPropagation();
                                   onEditAppointment(apt);
                                 }}
-                                className="text-stone-400 hover:text-[#AD841D] p-0.5 rounded transition-colors"
+                                className="text-stone-400 hover:text-[#AD841D] p-0.5 rounded transition-colors shrink-0"
                                 title="Editar agendamento"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
                             )}
                           </div>
+                          {apt.status === "pending_confirmation" && (
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                              Pendente
+                            </span>
+                          )}
                           <span className="text-[10px] text-stone-500 block truncate">{apt.serviceTitle}</span>
-                          <span className="text-[10px] font-mono font-bold text-[#AD841D]">
+                          <span className="text-[10px] font-mono font-bold text-[#AD841D] block">
                             {apt.startTime} - {apt.endTime}
                           </span>
+                          {apt.status === "pending_confirmation" && (onConfirmAppointment || onDeclineAppointment) && (
+                            <div className="flex items-center gap-1 pt-1">
+                              {onConfirmAppointment && (
+                                <button
+                                  type="button"
+                                  disabled={processingAptId === apt.id}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    setProcessingAptId(apt.id);
+                                    try {
+                                      await onConfirmAppointment(apt);
+                                    } finally {
+                                      setProcessingAptId(null);
+                                    }
+                                  }}
+                                  className="flex-1 px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] hover:bg-emerald-700 flex items-center justify-center gap-1 transition-colors disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>Confirmar</span>
+                                </button>
+                              )}
+                              {onDeclineAppointment && (
+                                <button
+                                  type="button"
+                                  disabled={processingAptId === apt.id}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDeclineModalApt(apt);
+                                    setDeclineReasonInput("");
+                                  }}
+                                  className="flex-1 px-2 py-1 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10px] hover:bg-rose-100 flex items-center justify-center gap-1 transition-colors disabled:opacity-50"
+                                >
+                                  <XCircle className="w-3 h-3" />
+                                  <span>Recusar</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ))
                     )}
@@ -542,13 +619,52 @@ export function CalendarMasterView({
 
                   <div className="flex-1 px-4">
                     {matchedApt ? (
-                      <div className="p-2.5 rounded-xl bg-[#2D1914] text-white flex items-center justify-between">
+                      <div className="p-2.5 rounded-xl bg-[#2D1914] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
-                          <span className="font-bold block">{matchedApt.clientName}</span>
-                          <span className="text-[10px] text-stone-300">{matchedApt.serviceTitle}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold">{matchedApt.clientName}</span>
+                            {matchedApt.status === "pending_confirmation" && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                Pendente
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-stone-300 block">{matchedApt.serviceTitle}</span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-[#DBAE3B]">{formatBRL(matchedApt.price)}</span>
+                          {onConfirmAppointment && matchedApt.status === "pending_confirmation" && (
+                            <button
+                              type="button"
+                              disabled={processingAptId === matchedApt.id}
+                              onClick={async () => {
+                                setProcessingAptId(matchedApt.id);
+                                try {
+                                  await onConfirmAppointment(matchedApt);
+                                } finally {
+                                  setProcessingAptId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition-colors disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Confirmar</span>
+                            </button>
+                          )}
+                          {onDeclineAppointment && matchedApt.status === "pending_confirmation" && (
+                            <button
+                              type="button"
+                              disabled={processingAptId === matchedApt.id}
+                              onClick={() => {
+                                setDeclineModalApt(matchedApt);
+                                setDeclineReasonInput("");
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center gap-1 transition-colors disabled:opacity-50"
+                            >
+                              <XCircle className="w-3 h-3" />
+                              <span>Recusar</span>
+                            </button>
+                          )}
                           {onEditAppointment && (
                             <button
                               type="button"
@@ -692,16 +808,39 @@ export function CalendarMasterView({
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2 self-end sm:self-center">
+                            <div className="flex flex-wrap items-center gap-2 self-end sm:self-center">
                               {onConfirmAppointment && apt.status === "pending_confirmation" && (
                                 <button
                                   type="button"
-                                  onClick={() => onConfirmAppointment(apt)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-[11px] hover:bg-emerald-700 flex items-center gap-1 transition-colors"
+                                  disabled={processingAptId === apt.id}
+                                  onClick={async () => {
+                                    setProcessingAptId(apt.id);
+                                    try {
+                                      await onConfirmAppointment(apt);
+                                    } finally {
+                                      setProcessingAptId(null);
+                                    }
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-[11px] hover:bg-emerald-700 flex items-center gap-1 transition-colors disabled:opacity-50"
                                   title="Confirmar Agendamento"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Confirmar</span>
+                                </button>
+                              )}
+                              {onDeclineAppointment && apt.status === "pending_confirmation" && (
+                                <button
+                                  type="button"
+                                  disabled={processingAptId === apt.id}
+                                  onClick={() => {
+                                    setDeclineModalApt(apt);
+                                    setDeclineReasonInput("");
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[11px] hover:bg-rose-100 flex items-center gap-1 transition-colors disabled:opacity-50"
+                                  title="Recusar Agendamento"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>Recusar</span>
                                 </button>
                               )}
                               {apt.clientPhone && (
@@ -749,6 +888,89 @@ export function CalendarMasterView({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Modal de Recusa com Motivo Opcional */}
+      {declineModalApt && onDeclineAppointment && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="calendar-decline-modal-title"
+        >
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-[#D8D0BD] shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] uppercase tracking-widest font-bold text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
+                  Recusar Solicitação
+                </span>
+                <h3
+                  id="calendar-decline-modal-title"
+                  className="font-editorial text-xl font-bold text-[#1D3D3C] mt-1.5"
+                >
+                  {declineModalApt.clientName}
+                </h3>
+                <p className="text-xs text-[#736455]">
+                  {declineModalApt.serviceTitle} • {declineModalApt.date} às {declineModalApt.startTime}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeclineModalApt(null)}
+                className="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+                aria-label="Fechar modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-[#1D3D3C]">
+                Motivo da recusa (opcional — visível para a cliente)
+              </label>
+              <textarea
+                rows={3}
+                value={declineReasonInput}
+                onChange={(e) => setDeclineReasonInput(e.target.value)}
+                placeholder="Ex: Horário indisponível para este procedimento, podemos reagendar para amanhã às 14h."
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F2] border border-[#D8D0BD] text-xs text-[#1D3D3C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C7A03A]"
+              />
+              <p className="text-[11px] text-stone-500">
+                Ao recusar, o horário volta a ficar disponível imediatamente na agenda online.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeclineModalApt(null)}
+                className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition-all"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                disabled={processingAptId === declineModalApt.id}
+                onClick={async () => {
+                  const target = declineModalApt;
+                  const reason = declineReasonInput.trim() || undefined;
+                  setProcessingAptId(target.id);
+                  try {
+                    await onDeclineAppointment(target, reason);
+                    setDeclineModalApt(null);
+                    setDeclineReasonInput("");
+                  } finally {
+                    setProcessingAptId(null);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold flex items-center gap-1.5 transition-all disabled:opacity-50"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>{processingAptId === declineModalApt.id ? "Recusando..." : "Confirmar Recusa"}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

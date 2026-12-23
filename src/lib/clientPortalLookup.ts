@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Appointment } from "@/types/appointment";
 import { LuxuryProposal } from "@/types/proposal";
+import { CancellationRequest } from "@/types/cancellation";
+import { mapCancellationRow } from "@/lib/cancellationRequests";
 import { isPlaceholderBrazilianPhone, normalizeBrazilianPhone, phonesMatch } from "@/lib/phone";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { SalonStore } from "@/lib/storage/localStore";
@@ -9,6 +11,7 @@ export interface ClientPortalLookupPayload {
   error?: string;
   appointments: Appointment[];
   proposals: LuxuryProposal[];
+  cancellationRequests?: CancellationRequest[];
 }
 
 export interface ClientPortalLookupResponse {
@@ -98,6 +101,11 @@ export function mapAppointmentRow(a: any): Appointment {
     stepBlocks: a.step_blocks || [],
     procedures: Array.isArray(a.procedures) ? a.procedures : [],
     isUncommittedQuote: Boolean(a.is_uncommitted_quote),
+    declineReason: a.decline_reason || undefined,
+    reviewedBy: a.reviewed_by || undefined,
+    reviewedAt: a.reviewed_at || undefined,
+    confirmedAt: a.confirmed_at || undefined,
+    declinedAt: a.declined_at || undefined,
     notes: a.notes,
     createdAt: a.created_at,
   };
@@ -141,6 +149,19 @@ export async function lookupClientPortalRecords(
           .order("created_at", { ascending: false }),
       ]);
 
+      let cancelRows: any[] = [];
+      try {
+        const cancelRes = await supabaseClient
+          .from("cancellation_requests")
+          .select("*")
+          .order("created_at", { ascending: false });
+        if (!cancelRes.error && Array.isArray(cancelRes.data)) {
+          cancelRows = cancelRes.data;
+        }
+      } catch {
+        // Ignora se a tabela cancellation_requests ainda não existir ou em mocks legados
+      }
+
       if (aptsRes.error || propsRes.error) {
         console.error("Server client-portal lookup error:", {
           appointmentsError: aptsRes.error,
@@ -164,9 +185,13 @@ export async function lookupClientPortalRecords(
         .map((row: any) => mapProposalRow(row))
         .filter((prop) => phonesMatch(prop.clientPhone, normalized));
 
+      const cancellationRequests = cancelRows
+        .map((row: any) => mapCancellationRow(row))
+        .filter((req) => phonesMatch(req.clientPhone, normalized));
+
       return {
         status: 200,
-        body: { appointments, proposals },
+        body: { appointments, proposals, cancellationRequests },
       };
     } catch (err) {
       console.error("Unexpected error in lookupClientPortalRecords:", err);
@@ -196,8 +221,10 @@ export async function lookupClientPortalRecords(
     phonesMatch(prop.clientPhone, normalized)
   );
 
+  const cancellationRequests = SalonStore.getCancellationRequestsByClientPhone(normalized);
+
   return {
     status: 200,
-    body: { appointments, proposals },
+    body: { appointments, proposals, cancellationRequests },
   };
 }

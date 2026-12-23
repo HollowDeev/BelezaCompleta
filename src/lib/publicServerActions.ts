@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Appointment, AppointmentProcedureItem } from "@/types/appointment";
 import { LuxuryProposal } from "@/types/proposal";
@@ -7,6 +8,8 @@ import { SalonClient } from "@/types/client";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { mapAppointmentRow, mapProposalRow } from "@/lib/clientPortalLookup";
 import { isValidBrazilianPhone, normalizeBrazilianPhone, phonesMatch } from "@/lib/phone";
+import { hasAppointmentSlotConflict } from "@/lib/scheduling/engine";
+import { parseHHmmToMinutes } from "@/lib/utils";
 import {
   DEFAULT_GLEICY_ID,
   DEFAULT_ORG_ID,
@@ -15,6 +18,44 @@ import {
   isUuid,
   resolveValidUuid,
 } from "@/lib/supabase/api";
+
+const SLOT_CONFLICT_MESSAGE =
+  "Este horário acabou de ser reservado ou aguarda confirmação. Por favor, escolha outro horário.";
+
+const publicBookingLocks = new Map<string, Promise<void>>();
+
+async function withPublicBookingLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = publicBookingLocks.get(key) || Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = prev.then(() => current);
+  publicBookingLocks.set(key, tail);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (publicBookingLocks.get(key) === tail) {
+      publicBookingLocks.delete(key);
+    }
+  }
+}
+
+const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidCalendarDate(dateStr: string): boolean {
+  if (!DATE_REGEX.test(dateStr)) return false;
+  const [year, month, day] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() === month - 1 &&
+    dt.getUTCDate() === day
+  );
+}
 
 export interface PublicServerDeps {
   supabaseClient?: SupabaseClient | null;
@@ -120,6 +161,7 @@ export async function getPublicBusySlots(
         "id, org_id, professional_id, date, start_time, end_time, total_duration_min, status, is_uncommitted_quote, step_blocks"
       )
       .neq("status", "cancelled")
+      .neq("status", "declined")
       .order("date", { ascending: true })
       .order("start_time", { ascending: true });
 
@@ -127,26 +169,35 @@ export async function getPublicBusySlots(
       return { status: 500, body: { appointments: [], error: "Erro ao consultar disponibilidade." } };
     }
 
-    const busySlots: Appointment[] = (data || []).map((a: Record<string, any>) => ({
-      id: String(a.id),
-      orgId: String(a.org_id || DEFAULT_ORG_ID),
-      professionalId: String(a.professional_id || DEFAULT_GLEICY_ID),
-      professionalName: "Gleicy Ronha",
-      serviceTitle: "",
-      clientName: "",
-      clientPhone: "",
-      date: String(a.date),
-      startTime: String(a.start_time),
-      endTime: String(a.end_time),
-      totalDurationMin: Number(a.total_duration_min || 0),
-      status: a.status,
-      price: 0,
-      paymentStatus: "pending",
-      isUncommittedQuote: Boolean(a.is_uncommitted_quote),
-      stepBlocks: Array.isArray(a.step_blocks) ? a.step_blocks : [],
-      procedures: [],
-      createdAt: "",
-    }));
+    const busySlots: Appointment[] = (data || [])
+      .filter(
+        (a: Record<string, any>) =>
+          a.status !== "cancelled" &&
+          a.status !== "declined" &&
+          a.status !== "pending_proposal" &&
+          a.status !== "uncommitted_quote" &&
+          !a.is_uncommitted_quote
+      )
+      .map((a: Record<string, any>) => ({
+        id: String(a.id),
+        orgId: String(a.org_id || DEFAULT_ORG_ID),
+        professionalId: String(a.professional_id || DEFAULT_GLEICY_ID),
+        professionalName: "Gleicy Ronha",
+        serviceTitle: "",
+        clientName: "",
+        clientPhone: "",
+        date: String(a.date),
+        startTime: String(a.start_time),
+        endTime: String(a.end_time),
+        totalDurationMin: Number(a.total_duration_min || 0),
+        status: a.status,
+        price: 0,
+        paymentStatus: "pending",
+        isUncommittedQuote: Boolean(a.is_uncommitted_quote),
+        stepBlocks: Array.isArray(a.step_blocks) ? a.step_blocks : [],
+        procedures: [],
+        createdAt: "",
+      }));
 
     return { status: 200, body: { appointments: busySlots } };
   } catch {
@@ -338,6 +389,7 @@ export async function approvePublicProposal(
 
     const aptUpdate: Record<string, unknown> = {
       status: "confirmed",
+      confirmed_at: now,
       payment_status: "paid",
       proposal_id: id,
       is_uncommitted_quote: false,
@@ -417,6 +469,7 @@ export async function approvePublicProposal(
         end_time: computedEndTime,
         total_duration_min: totalDurationMin,
         status: "confirmed",
+        confirmed_at: now,
         price: Number(prop.totalWithDiscount || prop.pixTotal) || 0,
         payment_status: "paid",
         proposal_id: id,
@@ -432,6 +485,7 @@ export async function approvePublicProposal(
         .eq("start_time", finalTime)
         .eq("client_name", prop.clientName)
         .neq("status", "cancelled")
+        .neq("status", "declined")
         .maybeSingle();
 
       if (existingApt?.id) {
@@ -474,9 +528,116 @@ export async function createPublicAppointment(
   apt: Partial<Appointment>,
   deps?: PublicServerDeps
 ): Promise<{ status: number; body: { appointment?: Appointment; error?: string } }> {
-  const clientName = (apt.clientName || "").trim();
+  if (!apt || typeof apt !== "object") {
+    return { status: 400, body: { error: "Dados do agendamento inválidos." } };
+  }
+
+  if (
+    typeof apt.clientName !== "string" ||
+    typeof apt.date !== "string" ||
+    typeof apt.startTime !== "string" ||
+    typeof apt.endTime !== "string" ||
+    (apt.clientPhone !== undefined && apt.clientPhone !== null && typeof apt.clientPhone !== "string") ||
+    (apt.serviceTitle !== undefined && apt.serviceTitle !== null && typeof apt.serviceTitle !== "string") ||
+    (apt.clientEmail !== undefined && apt.clientEmail !== null && typeof apt.clientEmail !== "string") ||
+    (apt.notes !== undefined && apt.notes !== null && typeof apt.notes !== "string")
+  ) {
+    return { status: 400, body: { error: "Formato inválido para os campos do agendamento." } };
+  }
+
+  const clientName = apt.clientName.trim();
   if (!clientName || !apt.date || !apt.startTime || !apt.endTime) {
     return { status: 400, body: { error: "Dados obrigatórios do agendamento não informados." } };
+  }
+
+  if (!isValidCalendarDate(apt.date)) {
+    return { status: 400, body: { error: "Data do agendamento inválida. Use o formato YYYY-MM-DD." } };
+  }
+
+  if (!HHMM_REGEX.test(apt.startTime) || !HHMM_REGEX.test(apt.endTime)) {
+    return { status: 400, body: { error: "Horário de início ou término inválido. Use HH:mm." } };
+  }
+
+  const startMin = parseHHmmToMinutes(apt.startTime);
+  const endMin = parseHHmmToMinutes(apt.endTime);
+  if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || endMin <= startMin) {
+    return { status: 400, body: { error: "O horário de término deve ser posterior ao início." } };
+  }
+
+  const isQuote = Boolean(apt.isUncommittedQuote) || apt.status === "uncommitted_quote";
+
+  let totalDurationMin = endMin - startMin;
+  if (apt.totalDurationMin !== undefined && apt.totalDurationMin !== null) {
+    const rawDuration: unknown = apt.totalDurationMin;
+    const parsedDuration =
+      typeof rawDuration === "number"
+        ? rawDuration
+        : typeof rawDuration === "string" && rawDuration.trim() !== ""
+          ? Number(rawDuration)
+          : NaN;
+    if (!Number.isInteger(parsedDuration) || parsedDuration <= 0) {
+      return { status: 400, body: { error: "Duração do agendamento inválida." } };
+    }
+    totalDurationMin = parsedDuration;
+  }
+
+  let price = 0;
+  if (apt.price !== undefined && apt.price !== null) {
+    const rawPrice: unknown = apt.price;
+    const parsedPrice =
+      typeof rawPrice === "number"
+        ? rawPrice
+        : typeof rawPrice === "string" && rawPrice.trim() !== ""
+          ? Number(rawPrice)
+          : NaN;
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      return { status: 400, body: { error: "Valor do agendamento inválido." } };
+    }
+    price = parsedPrice;
+  }
+
+  if (apt.stepBlocks !== undefined && apt.stepBlocks !== null) {
+    if (!Array.isArray(apt.stepBlocks)) {
+      return { status: 400, body: { error: "Blocos de etapas inválidos." } };
+    }
+    if (apt.stepBlocks.length > 0) {
+      let hasActiveBlock = false;
+      for (const block of apt.stepBlocks) {
+        if (
+          !block ||
+          (block.type !== "active" && block.type !== "pause") ||
+          typeof block.startTime !== "string" ||
+          typeof block.endTime !== "string" ||
+          !HHMM_REGEX.test(block.startTime) ||
+          !HHMM_REGEX.test(block.endTime)
+        ) {
+          return { status: 400, body: { error: "Etapa de horário malformada em stepBlocks." } };
+        }
+        const blockStart = parseHHmmToMinutes(block.startTime);
+        const blockEnd = parseHHmmToMinutes(block.endTime);
+        if (
+          !Number.isFinite(blockStart) ||
+          !Number.isFinite(blockEnd) ||
+          blockEnd <= blockStart ||
+          blockStart < startMin ||
+          blockEnd > endMin
+        ) {
+          return {
+            status: 400,
+            body: { error: "Etapa de horário fora do intervalo do agendamento em stepBlocks." },
+          };
+        }
+        if (block.type === "active") {
+          hasActiveBlock = true;
+        }
+      }
+      if (!hasActiveBlock) {
+        return {
+          status: 400,
+          body: { error: "O agendamento deve possuir ao menos uma etapa ativa." },
+        };
+      }
+    }
   }
 
   const rawPhone = (apt.clientPhone || "").trim();
@@ -490,77 +651,202 @@ export async function createPublicAppointment(
     return { status: 503, body: { error: "Serviço de banco de dados indisponível." } };
   }
 
-  try {
-    const orgId = resolveValidUuid(apt.orgId, DEFAULT_ORG_ID) || DEFAULT_ORG_ID;
-    const professionalId = resolveValidUuid(apt.professionalId, DEFAULT_GLEICY_ID) || DEFAULT_GLEICY_ID;
-    const serviceId = resolveValidUuid(apt.serviceId) || DEFAULT_SERVICE_ID;
+  const orgId = resolveValidUuid(apt.orgId, DEFAULT_ORG_ID) || DEFAULT_ORG_ID;
+  const professionalId = resolveValidUuid(apt.professionalId, DEFAULT_GLEICY_ID) || DEFAULT_GLEICY_ID;
+  const explicitServiceUuid = resolveValidUuid(apt.serviceId);
+  const isNonDefaultServiceUuid = Boolean(
+    explicitServiceUuid && explicitServiceUuid !== DEFAULT_SERVICE_ID
+  );
+  const serviceId = explicitServiceUuid || DEFAULT_SERVICE_ID;
+  const rawTitle = typeof apt.serviceTitle === "string" ? apt.serviceTitle.trim() : "";
+  const normalizedCandidateTitle = (rawTitle || "Atendimento Personalizado").toLowerCase();
+  const forcedStatus: Appointment["status"] = isQuote ? "uncommitted_quote" : "pending_confirmation";
+  const lockKey = `${orgId}:${professionalId}:${apt.date}`;
 
-    const payload: Record<string, unknown> = {
-      org_id: orgId,
-      professional_id: professionalId,
-      service_id: serviceId,
-      service_title: apt.serviceTitle || null,
-      procedures: apt.procedures || [],
-      is_uncommitted_quote: Boolean(apt.isUncommittedQuote),
-      client_name: clientName,
-      client_phone: cleanPhone,
-      client_email: apt.clientEmail || null,
-      date: apt.date,
-      start_time: apt.startTime,
-      end_time: apt.endTime,
-      total_duration_min: Number(apt.totalDurationMin) || 60,
-      status: apt.status || "pending_confirmation",
-      price: Number(apt.price) || 0,
-      payment_method: apt.paymentMethod || null,
-      payment_status: apt.paymentStatus || "pending",
-      proposal_id: resolveValidUuid(apt.proposalId),
-      triage_submission_id: resolveValidUuid(apt.triageSubmissionId),
-      step_blocks: apt.stepBlocks || [],
-      notes: apt.notes || null,
-    };
+  return withPublicBookingLock(lockKey, async () => {
+    try {
+      const proposalId = resolveValidUuid(apt.proposalId);
+      const triageSubmissionId = resolveValidUuid(apt.triageSubmissionId);
+      const appointmentUuid = randomUUID();
 
-    if (isUuid(apt.id)) {
-      payload.id = apt.id;
-    } else {
-      const { data: existingApt } = await client
-        .from("appointments")
-        .select("id")
-        .eq("org_id", orgId)
-        .eq("date", apt.date)
-        .eq("start_time", apt.startTime)
-        .eq("client_name", clientName)
-        .neq("status", "cancelled")
-        .maybeSingle();
+      // Tenta RPC atômica no Postgres (pg_advisory_xact_lock + paridade 1:1) quando disponível
+      if (!isQuote && typeof (client as any).rpc === "function") {
+        const rpcRes = await (client as any).rpc("create_public_appointment_atomic", {
+          p_org_id: orgId,
+          p_professional_id: professionalId,
+          p_service_id: serviceId,
+          p_service_title: rawTitle || null,
+          p_procedures: apt.procedures || [],
+          p_is_uncommitted_quote: false,
+          p_client_name: clientName,
+          p_client_phone: cleanPhone,
+          p_client_email: apt.clientEmail || null,
+          p_date: apt.date,
+          p_start_time: apt.startTime,
+          p_end_time: apt.endTime,
+          p_total_duration_min: totalDurationMin,
+          p_price: price,
+          p_payment_method: apt.paymentMethod || null,
+          p_payment_status: apt.paymentStatus || "pending",
+          p_proposal_id: proposalId,
+          p_triage_submission_id: triageSubmissionId,
+          p_step_blocks: apt.stepBlocks || [],
+          p_notes: apt.notes || null,
+          p_id: null,
+        });
 
-      if (existingApt?.id) {
-        payload.id = existingApt.id;
+        if (!rpcRes?.error && rpcRes?.data) {
+          const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+          if (row) {
+            if (isValidBrazilianPhone(cleanPhone)) {
+              await upsertClientRecord(client, {
+                orgId,
+                name: clientName,
+                phone: cleanPhone,
+                email: apt.clientEmail,
+                lastVisitAt: apt.date ? `${apt.date}T10:00:00Z` : undefined,
+              }).catch(() => {});
+            }
+            return { status: 200, body: { appointment: mapAppointmentRow(row) } };
+          }
+        }
+
+        if (rpcRes?.error) {
+          const errMsg = String(rpcRes.error.message || "");
+          const errCode = String(rpcRes.error.code || "");
+          if (errMsg.includes("SLOT_CONFLICT")) {
+            return { status: 409, body: { error: SLOT_CONFLICT_MESSAGE } };
+          }
+          if (errMsg.includes("INVALID_STEP_BLOCKS")) {
+            return { status: 400, body: { error: "Etapa de horário inválida em stepBlocks." } };
+          }
+          const isMissingRpc =
+            errCode === "PGRST202" ||
+            /could not find the function|does not exist|schema cache/i.test(errMsg);
+          if (!isMissingRpc) {
+            return { status: 500, body: { error: "Erro ao salvar agendamento." } };
+          }
+        }
       }
-    }
 
-    const { data, error } = await client
-      .from("appointments")
-      .upsert(payload)
-      .select("*")
-      .single();
+      if (!isQuote) {
+        const { data: sameDayRows, error: fetchErr } = await client
+          .from("appointments")
+          .select("*")
+          .eq("professional_id", professionalId)
+          .eq("date", apt.date!)
+          .neq("status", "cancelled")
+          .neq("status", "declined");
 
-    if (error || !data) {
+        if (fetchErr) {
+          return { status: 500, body: { error: "Erro ao verificar disponibilidade do horário." } };
+        }
+
+        const blockingAppointments = (sameDayRows || [])
+          .map(mapAppointmentRow)
+          .filter(
+            (existing) =>
+              existing.status !== "cancelled" &&
+              existing.status !== "declined" &&
+              existing.status !== "pending_proposal" &&
+              existing.status !== "uncommitted_quote" &&
+              !existing.isUncommittedQuote
+          );
+
+        // Idempotência para duplo envio exato pelo mesmo cliente no mesmo intervalo/serviço pendente
+        const idempotentMatch = blockingAppointments.find((existing) => {
+          if (existing.status !== "pending_confirmation") return false;
+          if (existing.orgId !== orgId) return false;
+          if (existing.date !== apt.date) return false;
+          if (existing.startTime !== apt.startTime || existing.endTime !== apt.endTime) return false;
+
+          const sameClient = cleanPhone
+            ? Boolean(existing.clientPhone) && phonesMatch(existing.clientPhone, cleanPhone)
+            : !existing.clientPhone &&
+              existing.clientName.trim().toLowerCase() === clientName.toLowerCase();
+          if (!sameClient) return false;
+
+          const existingNormalizedTitle = (
+            (existing.serviceTitle || "").trim() || "Atendimento Personalizado"
+          ).toLowerCase();
+          if (existingNormalizedTitle !== normalizedCandidateTitle) return false;
+
+          if (isNonDefaultServiceUuid && existing.serviceId !== explicitServiceUuid) {
+            return false;
+          }
+          return true;
+        });
+
+        if (idempotentMatch) {
+          return { status: 200, body: { appointment: idempotentMatch } };
+        }
+
+        const conflict = hasAppointmentSlotConflict(
+          {
+            professionalId,
+            date: apt.date!,
+            startTime: apt.startTime!,
+            endTime: apt.endTime!,
+            stepBlocks: apt.stepBlocks,
+          },
+          blockingAppointments
+        );
+
+        if (conflict.hasConflict) {
+          return { status: 409, body: { error: SLOT_CONFLICT_MESSAGE } };
+        }
+      }
+
+      const payload: Record<string, unknown> = {
+        id: appointmentUuid,
+        org_id: orgId,
+        professional_id: professionalId,
+        service_id: serviceId,
+        service_title: rawTitle || null,
+        procedures: apt.procedures || [],
+        is_uncommitted_quote: isQuote,
+        client_name: clientName,
+        client_phone: cleanPhone,
+        client_email: apt.clientEmail || null,
+        date: apt.date,
+        start_time: apt.startTime,
+        end_time: apt.endTime,
+        total_duration_min: totalDurationMin,
+        status: forcedStatus,
+        price,
+        payment_method: apt.paymentMethod || null,
+        payment_status: apt.paymentStatus || "pending",
+        proposal_id: proposalId,
+        triage_submission_id: triageSubmissionId,
+        step_blocks: apt.stepBlocks || [],
+        notes: apt.notes || null,
+      };
+
+      const { data, error } = await client
+        .from("appointments")
+        .insert(payload)
+        .select("*")
+        .single();
+
+      if (error || !data) {
+        return { status: 500, body: { error: "Erro ao salvar agendamento." } };
+      }
+
+      if (isValidBrazilianPhone(cleanPhone)) {
+        await upsertClientRecord(client, {
+          orgId,
+          name: clientName,
+          phone: cleanPhone,
+          email: apt.clientEmail,
+          lastVisitAt: apt.date ? `${apt.date}T10:00:00Z` : undefined,
+        }).catch(() => {});
+      }
+
+      return { status: 200, body: { appointment: mapAppointmentRow(data) } };
+    } catch {
       return { status: 500, body: { error: "Erro ao salvar agendamento." } };
     }
-
-    if (isValidBrazilianPhone(cleanPhone)) {
-      await upsertClientRecord(client, {
-        orgId,
-        name: clientName,
-        phone: cleanPhone,
-        email: apt.clientEmail,
-        lastVisitAt: apt.date ? `${apt.date}T10:00:00Z` : undefined,
-      }).catch(() => {});
-    }
-
-    return { status: 200, body: { appointment: mapAppointmentRow(data) } };
-  } catch {
-    return { status: 500, body: { error: "Erro ao salvar agendamento." } };
-  }
+  });
 }
 
 /**

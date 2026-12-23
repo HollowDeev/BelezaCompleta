@@ -5,6 +5,7 @@ import { LuxuryProposal, ProposalTemplate } from "@/types/proposal";
 import { Appointment, AppointmentProcedureItem } from "@/types/appointment";
 import { SalonClient } from "@/types/client";
 import { BlackFridayCampaign } from "@/types/blackFriday";
+import { CancellationRequest, CancellationRequestStatus } from "@/types/cancellation";
 import { isPlaceholderBrazilianPhone, normalizeBrazilianPhone, phonesMatch } from "@/lib/phone";
 import {
   AvailableDay,
@@ -853,6 +854,65 @@ export class SalonStore {
     localStorage.removeItem(STORAGE_KEY_PREFIX + "pre_reservations");
     localStorage.removeItem(STORAGE_KEY_PREFIX + "availability_templates");
     localStorage.removeItem(STORAGE_KEY_PREFIX + "black_friday_campaigns");
+    localStorage.removeItem(STORAGE_KEY_PREFIX + "cancellation_requests");
+  }
+
+  // Solicitações de Cancelamento
+  static getCancellationRequests(status?: CancellationRequestStatus): CancellationRequest[] {
+    const list = getStorageItem<CancellationRequest[]>("cancellation_requests", []);
+    if (!status) return list;
+    return list.filter((r) => r.status === status);
+  }
+
+  static getCancellationRequestsByClientPhone(phone: string): CancellationRequest[] {
+    const list = this.getCancellationRequests();
+    return list.filter((r) => phonesMatch(r.clientPhone, phone));
+  }
+
+  static createCancellationRequest(
+    req: Omit<CancellationRequest, "id" | "createdAt" | "updatedAt">
+  ): CancellationRequest {
+    const list = getStorageItem<CancellationRequest[]>("cancellation_requests", []);
+    const now = new Date().toISOString();
+    const newReq: CancellationRequest = {
+      ...req,
+      id: `cr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    };
+    list.unshift(newReq);
+    setStorageItem("cancellation_requests", list);
+    return newReq;
+  }
+
+  static updateCancellationRequest(
+    id: string,
+    updates: Partial<CancellationRequest>
+  ): CancellationRequest | null {
+    const list = getStorageItem<CancellationRequest[]>("cancellation_requests", []);
+    const idx = list.findIndex((r) => r.id === id);
+    if (idx < 0) return null;
+    const updated: CancellationRequest = {
+      ...list[idx],
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    };
+    list[idx] = updated;
+    setStorageItem("cancellation_requests", list);
+    if (updates.status === "approved" && updated.appointmentId) {
+      const apt = this.getAppointments().find((a) => a.id === updated.appointmentId);
+      if (
+        apt &&
+        apt.status !== "declined" &&
+        apt.status !== "cancelled" &&
+        apt.status !== "completed" &&
+        apt.status !== "in_service"
+      ) {
+        this.saveAppointment({ ...apt, status: "cancelled" });
+      }
+    }
+    return updated;
   }
 }
 

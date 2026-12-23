@@ -170,11 +170,16 @@ export function AvailabilityManagerView({
     return map;
   }, [availableDays]);
 
-  // Contagem de agendamentos por data
+  // Contagem de agendamentos por data (exclui cancelados, recusados e orçamentos sem compromisso)
   const appointmentsCountMap = useMemo(() => {
     const map = new Map<string, number>();
     appointments.forEach((a) => {
-      if (a.status !== "cancelled") {
+      if (
+        a.status !== "cancelled" &&
+        a.status !== "declined" &&
+        a.status !== "uncommitted_quote" &&
+        !a.isUncommittedQuote
+      ) {
         map.set(a.date, (map.get(a.date) || 0) + 1);
       }
     });

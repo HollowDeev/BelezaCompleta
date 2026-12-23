@@ -7,6 +7,7 @@ export type AppointmentStatus =
   | "in_service"
   | "completed"
   | "cancelled"
+  | "declined"
   | "uncommitted_quote";
 
 export interface ScheduledStepBlock {
@@ -70,6 +71,13 @@ export interface Appointment {
   triageSubmissionId?: string;
   proposalId?: string;
   proposalExpiresAt?: string;
+
+  // Revisão / Confirmação / Recusa pela profissional
+  declineReason?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  confirmedAt?: string;
+  declinedAt?: string;
 
   notes?: string;
   createdAt: string;

@@ -44,8 +44,8 @@ export async function GET(req: NextRequest) {
 
       const notes = apt.notes || "";
 
-      // 1. Lembrete 24h antes do agendamento
-      const isConfirmed = apt.status === "confirmed" || apt.status === "pending_confirmation";
+      // 1. Lembrete 24h antes do agendamento (apenas para agendamentos efetivamente confirmados)
+      const isConfirmed = apt.status === "confirmed";
       const reminderAlreadySent = notes.includes("[wa_reminder_24h_sent]");
 
       if (isConfirmed && !reminderAlreadySent && apt.date) {

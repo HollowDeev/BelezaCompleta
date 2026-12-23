@@ -43,6 +43,7 @@ export function buildDayTimeline(
       a.date === date &&
       (professionalId === "all" || a.professionalId === professionalId) &&
       a.status !== "cancelled" &&
+      a.status !== "declined" &&
       a.status !== "pending_proposal" &&
       !a.isUncommittedQuote &&
       a.status !== "uncommitted_quote"
@@ -547,6 +548,7 @@ export function validateProposalScheduleFeasibility({
     (a) =>
       a.date === date &&
       a.status !== "cancelled" &&
+      a.status !== "declined" &&
       a.status !== "pending_proposal" &&
       !a.isUncommittedQuote &&
       a.status !== "uncommitted_quote" &&
@@ -621,4 +623,103 @@ export function validateProposalScheduleFeasibility({
     endTime: endTimeStr,
     prospectiveSteps,
   };
+}
+
+export interface AppointmentSlotConflictResult {
+  hasConflict: boolean;
+  reason?: string;
+  conflictingAppointmentId?: string;
+}
+
+/**
+ * Verifica se um agendamento candidato conflita com algum bloco ativo existente na agenda.
+ * Encaixes durante pausas químicas ("pause") são permitidos desde que nenhuma etapa "active"
+ * do candidato sobreponha uma etapa "active" já reservada (incluindo pending_confirmation).
+ */
+export function hasAppointmentSlotConflict(
+  candidate: {
+    id?: string;
+    professionalId: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    stepBlocks?: ScheduledStepBlock[];
+  },
+  existingAppointments: Appointment[]
+): AppointmentSlotConflictResult {
+  const filteredExisting = candidate.id
+    ? existingAppointments.filter((a) => a.id !== candidate.id)
+    : existingAppointments;
+
+  const dayTimeline = buildDayTimeline(
+    filteredExisting,
+    candidate.professionalId,
+    candidate.date
+  );
+
+  const aptStartMin = parseHHmmToMinutes(candidate.startTime);
+  const aptEndMin = parseHHmmToMinutes(candidate.endTime);
+
+  const candidateActiveIntervals: Array<{
+    startMinutes: number;
+    endMinutes: number;
+    stepTitle: string;
+  }> = [];
+
+  if (candidate.stepBlocks && candidate.stepBlocks.length > 0) {
+    for (const block of candidate.stepBlocks) {
+      if (block.type !== "active") continue;
+      const startMinutes = parseHHmmToMinutes(block.startTime);
+      const endMinutes = parseHHmmToMinutes(block.endTime);
+      const withinRange =
+        !Number.isFinite(aptStartMin) ||
+        !Number.isFinite(aptEndMin) ||
+        (startMinutes >= aptStartMin && endMinutes <= aptEndMin);
+      if (
+        Number.isFinite(startMinutes) &&
+        Number.isFinite(endMinutes) &&
+        endMinutes > startMinutes &&
+        withinRange
+      ) {
+        candidateActiveIntervals.push({
+          startMinutes,
+          endMinutes,
+          stepTitle: block.stepTitle || "Etapa ativa",
+        });
+      }
+    }
+  }
+
+  if (
+    candidateActiveIntervals.length === 0 &&
+    Number.isFinite(aptStartMin) &&
+    Number.isFinite(aptEndMin) &&
+    aptEndMin > aptStartMin
+  ) {
+    candidateActiveIntervals.push({
+      startMinutes: aptStartMin,
+      endMinutes: aptEndMin,
+      stepTitle: "Atendimento Geral",
+    });
+  }
+
+  for (const interval of candidateActiveIntervals) {
+    const collidingActive = dayTimeline.find(
+      (b) =>
+        b.type === "active" &&
+        Number.isFinite(b.startMinutes) &&
+        Number.isFinite(b.endMinutes) &&
+        Math.max(interval.startMinutes, b.startMinutes) < Math.min(interval.endMinutes, b.endMinutes)
+    );
+
+    if (collidingActive) {
+      return {
+        hasConflict: true,
+        conflictingAppointmentId: collidingActive.appointmentId,
+        reason: `Este horário acabou de ser reservado ou aguarda confirmação (${collidingActive.startTime} - ${collidingActive.endTime}).`,
+      };
+    }
+  }
+
+  return { hasConflict: false };
 }

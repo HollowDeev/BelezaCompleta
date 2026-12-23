@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { ServiceItem } from "@/types/service";
 import { Appointment, AppointmentProcedureItem } from "@/types/appointment";
 import { SalonClient } from "@/types/client";
@@ -46,7 +47,7 @@ interface SlotPickerProps {
   service: ServiceItem;
   existingAppointments: Appointment[];
   availableDays?: AvailableDay[];
-  onConfirmBooking: (appointment: Appointment) => void | Promise<void>;
+  onConfirmBooking: (appointment: Appointment) => Appointment | void | Promise<Appointment | void>;
   onCancel: () => void;
   onRequestPreReservation?: (preReservation: PreReservation) => void;
   campaign?: BlackFridayCampaign | BlackFridayCampaignRow | null;
@@ -123,6 +124,7 @@ export function SlotPicker({
   const [authError, setAuthError] = useState("");
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [createdAppointmentStatus, setCreatedAppointmentStatus] = useState<Appointment["status"] | null>(null);
   const [isQuoteSuccess, setIsQuoteSuccess] = useState(false);
 
   // Estado de Pré-Reserva
@@ -381,7 +383,13 @@ export function SlotPicker({
         lastServiceTitle: service.title,
       });
 
-      await Promise.resolve(onConfirmBooking(newAppointment));
+      const savedResult = await Promise.resolve(onConfirmBooking(newAppointment));
+      const resolvedStatus =
+        savedResult && typeof savedResult === "object" && "status" in savedResult
+          ? savedResult.status
+          : newAppointment.status;
+
+      setCreatedAppointmentStatus(resolvedStatus);
 
       confetti({
         particleCount: 100,
@@ -392,6 +400,7 @@ export function SlotPicker({
       setIsSuccess(true);
     } catch (err: any) {
       console.error("Erro ao processar agendamento:", err);
+      setSelectedSlot(null);
       setAuthError(err.message || "Erro ao salvar agendamento. Tente novamente.");
     } finally {
       setIsAuthenticating(false);
@@ -697,22 +706,58 @@ export function SlotPicker({
   }
 
   if (isSuccess) {
+    const isPendingConfirmation = createdAppointmentStatus !== "confirmed";
     return (
       <div className="max-w-md mx-auto my-10 p-8 bg-white rounded-3xl shadow-xl border border-[#E7DCCE] text-center animate-fade-in">
-        <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-4">
-          <CheckCircle2 className="w-8 h-8" />
+        <div
+          className={`w-16 h-16 mx-auto rounded-full flex items-center justify-center mb-4 ${
+            isPendingConfirmation
+              ? "bg-amber-100 text-amber-800 border border-amber-300"
+              : "bg-emerald-100 text-emerald-700"
+          }`}
+        >
+          {isPendingConfirmation ? (
+            <Clock className="w-8 h-8" />
+          ) : (
+            <CheckCircle2 className="w-8 h-8" />
+          )}
         </div>
         <span className="text-xs font-semibold uppercase tracking-widest text-[#AD841D]">
-          Agendamento Confirmado
+          {isPendingConfirmation
+            ? "Solicitação Recebida! Aguardando Confirmação"
+            : "Agendamento Confirmado"}
         </span>
         <h2 className="font-editorial text-2xl font-bold text-[#2D1914] mt-1 mb-2">
-          Te esperamos, {activeClient?.name || clientName}!
+          {isPendingConfirmation
+            ? "Horário Reservado — Aguardando Confirmação da Gleicy"
+            : `Te esperamos, ${activeClient?.name || clientName}!`}
         </h2>
-        <p className="text-xs text-[#5E372C] mb-6">
-          Seu procedimento <strong>{service.title}</strong> foi confirmado com sucesso na agenda da Gleicy Ronha.
+        <p className="text-xs text-[#5E372C] mb-6 leading-relaxed">
+          {isPendingConfirmation ? (
+            <>
+              Sua solicitação para <strong>{service.title}</strong> foi recebida,{" "}
+              <strong>{activeClient?.name || clientName}</strong>! Este horário já está reservado para você na agenda enquanto a Gleicy analisa e confirma.
+            </>
+          ) : (
+            <>
+              Seu procedimento <strong>{service.title}</strong> foi confirmado com sucesso na agenda da Gleicy Ronha.
+            </>
+          )}
         </p>
 
         <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#E7DCCE] text-left text-xs space-y-2 mb-6">
+          <div className="flex items-center justify-between">
+            <span className="text-stone-500">Status:</span>
+            <span
+              className={`font-bold px-2.5 py-0.5 rounded-full text-[10px] ${
+                isPendingConfirmation
+                  ? "bg-amber-100 text-amber-900 border border-amber-300"
+                  : "bg-emerald-100 text-emerald-800 border border-emerald-300"
+              }`}
+            >
+              {isPendingConfirmation ? "Aguardando Confirmação da Gleicy" : "Horário Confirmado"}
+            </span>
+          </div>
           <div className="flex items-center justify-between">
             <span className="text-stone-500">Data & Horário:</span>
             <span className="font-bold text-[#2D1914]">
@@ -741,12 +786,23 @@ export function SlotPicker({
           )}
         </div>
 
-        <button
-          onClick={onCancel}
-          className="w-full py-3 px-6 rounded-xl text-white gold-gradient font-bold text-xs shadow-md hover:opacity-95 transition-all"
-        >
-          Voltar ao Catálogo
-        </button>
+        <div className="space-y-2.5">
+          {isPendingConfirmation && (
+            <Link
+              href="/meus-agendamentos"
+              className="w-full py-3 px-6 rounded-xl bg-[#1D3D3C] text-white font-bold text-xs shadow-md hover:bg-[#28504D] transition-all flex items-center justify-center gap-2"
+            >
+              <span>Acompanhar Status em Meus Agendamentos</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#C7A03A]" />
+            </Link>
+          )}
+          <button
+            onClick={onCancel}
+            className="w-full py-3 px-6 rounded-xl text-white gold-gradient font-bold text-xs shadow-md hover:opacity-95 transition-all"
+          >
+            Voltar ao Catálogo
+          </button>
+        </div>
       </div>
     );
   }
@@ -1266,7 +1322,14 @@ export function SlotPicker({
 
               {/* Se o dia estiver aberto mas com 0 vagas livres */}
               {availableSlotsCount === 0 && (
-                <div className="mt-3 p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-center space-y-2 animate-fade-in">
+                <div className="mt-3 space-y-3">
+                  {authError && (
+                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                      <span>{authError}</span>
+                    </div>
+                  )}
+                  <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-center space-y-2 animate-fade-in">
                   <div className="flex items-center justify-center gap-1.5 text-amber-900 font-bold text-xs">
                     <AlertCircle className="w-4 h-4 text-amber-600" />
                     <span>Todos os horários oficiais deste dia já foram preenchidos</span>
@@ -1283,6 +1346,7 @@ export function SlotPicker({
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Solicitar Lista de Espera nesta Data</span>
                   </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -1507,7 +1571,7 @@ export function SlotPicker({
                       <span>Processando...</span>
                     ) : (
                       <>
-                        <span>Confirmar Agendamento</span>
+                        <span>Solicitar Agendamento</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}

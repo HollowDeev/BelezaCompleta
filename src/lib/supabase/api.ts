@@ -1261,6 +1261,11 @@ export class SupabaseDataService {
         stepBlocks: a.step_blocks || [],
         procedures: Array.isArray(a.procedures) ? a.procedures : [],
         isUncommittedQuote: Boolean(a.is_uncommitted_quote),
+        declineReason: a.decline_reason || undefined,
+        reviewedBy: a.reviewed_by || undefined,
+        reviewedAt: a.reviewed_at || undefined,
+        confirmedAt: a.confirmed_at || undefined,
+        declinedAt: a.declined_at || undefined,
         notes: a.notes,
         createdAt: a.created_at,
       }));
@@ -1310,6 +1315,11 @@ export class SupabaseDataService {
               stepBlocks: a.step_blocks || [],
               procedures: Array.isArray(a.procedures) ? a.procedures : [],
               isUncommittedQuote: Boolean(a.is_uncommitted_quote),
+              declineReason: a.decline_reason || undefined,
+              reviewedBy: a.reviewed_by || undefined,
+              reviewedAt: a.reviewed_at || undefined,
+              confirmedAt: a.confirmed_at || undefined,
+              declinedAt: a.declined_at || undefined,
               notes: a.notes,
               createdAt: a.created_at,
             }))
@@ -1363,6 +1373,11 @@ export class SupabaseDataService {
         proposal_id: resolveValidUuid(apt.proposalId),
         triage_submission_id: resolveValidUuid(apt.triageSubmissionId),
         step_blocks: apt.stepBlocks || [],
+        decline_reason: apt.declineReason ?? null,
+        reviewed_by: apt.reviewedBy ?? null,
+        reviewed_at: apt.reviewedAt ?? null,
+        confirmed_at: apt.confirmedAt ?? null,
+        declined_at: apt.declinedAt ?? null,
         notes: apt.notes || null,
       };
 
@@ -1378,6 +1393,7 @@ export class SupabaseDataService {
           .eq("start_time", apt.startTime)
           .eq("client_name", apt.clientName)
           .neq("status", "cancelled")
+          .neq("status", "declined")
           .maybeSingle();
 
         if (existingApt?.id) {

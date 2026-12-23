@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { SupabaseDataService, DEFAULT_ORG_ID } from "@/lib/supabase/api";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { SalonStore } from "@/lib/storage/localStore";
 import { formatBrazilianPhoneInput, isPlaceholderBrazilianPhone, normalizeBrazilianPhone, phonesMatch } from "@/lib/phone";
+import { hasAppointmentSlotConflict } from "@/lib/scheduling/engine";
 import { broadcastSync } from "@/lib/sync/syncBus";
 
 // Componentes da Nova Identidade Visual Oficial
@@ -44,6 +45,7 @@ import { isCampaignActive } from "@/lib/services/blackFridayPricing";
 import {
   Sparkles,
   CheckCircle2,
+  Clock,
   Calendar,
   X,
   User,
@@ -100,6 +102,29 @@ export default function ClientHomePage() {
       setToast(null);
     }, 4500);
   };
+
+  const refreshBusySlots = useCallback(async () => {
+    try {
+      if (isSupabaseConfigured) {
+        const res = await fetch("/api/public/busy-slots", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (Array.isArray(data?.appointments)) {
+          setAppointments(data.appointments as Appointment[]);
+        }
+      } else {
+        setAppointments(SalonStore.getAppointments());
+      }
+    } catch {
+      // Silencioso: mantém lista atual em caso de falha transitória
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isPickingSlot) {
+      refreshBusySlots();
+    }
+  }, [isPickingSlot, refreshBusySlots]);
 
   const scrollToSection = (sectionId: string) => {
     if (sectionId === "agendar") {
@@ -359,6 +384,8 @@ export default function ClientHomePage() {
   // Confirmar agendamento direto pelo Slot Picker
   const handleConfirmDirectBooking = async (apt: Appointment) => {
     let saved: Appointment;
+    const isQuote = Boolean(apt.isUncommittedQuote) || apt.status === "uncommitted_quote";
+
     if (isSupabaseConfigured) {
       const aptRes = await fetch("/api/public/appointments", {
         method: "POST",
@@ -366,18 +393,90 @@ export default function ClientHomePage() {
         body: JSON.stringify(apt),
       });
       const aptJson = await aptRes.json().catch(() => null);
+      if (aptRes.status === 409) {
+        await refreshBusySlots();
+        throw new Error(
+          aptJson?.error ||
+            "Este horário acabou de ser reservado ou aguarda confirmação. Por favor, escolha outro horário."
+        );
+      }
       if (!aptRes.ok || !aptJson?.appointment) {
-        throw new Error(aptJson?.error || "Erro ao confirmar agendamento.");
+        throw new Error(aptJson?.error || "Erro ao solicitar agendamento.");
       }
       saved = aptJson.appointment;
+    } else if (!isQuote) {
+      const currentAppointments = SalonStore.getAppointments();
+      const cleanPhone = normalizeBrazilianPhone(apt.clientPhone || "");
+      const existingPending = currentAppointments.find((existing) => {
+        if (existing.status !== "pending_confirmation") return false;
+        if (
+          existing.date !== apt.date ||
+          existing.startTime !== apt.startTime ||
+          existing.endTime !== apt.endTime
+        ) {
+          return false;
+        }
+        const normTitle = (t?: string) =>
+          (t?.trim() || "Atendimento Personalizado").toLowerCase();
+        const sameTitle = normTitle(existing.serviceTitle) === normTitle(apt.serviceTitle);
+        const sameServiceId =
+          apt.serviceId && existing.serviceId ? existing.serviceId === apt.serviceId : true;
+        if (!sameTitle || !sameServiceId) return false;
+        if (cleanPhone && existing.clientPhone) {
+          return phonesMatch(existing.clientPhone, cleanPhone);
+        }
+        return (
+          (existing.clientName || "").trim().toLowerCase() ===
+          (apt.clientName || "").trim().toLowerCase()
+        );
+      });
+
+      if (existingPending) {
+        saved = existingPending;
+      } else {
+        const conflict = hasAppointmentSlotConflict(
+          {
+            professionalId: apt.professionalId || "user-gleicy-ronha",
+            date: apt.date,
+            startTime: apt.startTime,
+            endTime: apt.endTime,
+            stepBlocks: apt.stepBlocks,
+          },
+          currentAppointments
+        );
+
+        if (conflict.hasConflict) {
+          setAppointments(currentAppointments);
+          throw new Error(
+            conflict.reason ||
+              "Este horário acabou de ser reservado ou aguarda confirmação. Por favor, escolha outro horário."
+          );
+        }
+
+        saved = await SupabaseDataService.saveAppointment({
+          ...apt,
+          status: "pending_confirmation",
+          isUncommittedQuote: false,
+        });
+      }
     } else {
-      saved = await SupabaseDataService.saveAppointment(apt);
+      saved = await SupabaseDataService.saveAppointment({
+        ...apt,
+        status: "uncommitted_quote",
+        isUncommittedQuote: true,
+      });
     }
-    setAppointments((prev) => [...prev, saved]);
+
+    setAppointments((prev) =>
+      prev.some((existing) => existing.id === saved.id) ? prev : [...prev, saved]
+    );
     setIsPickingSlot(false);
     if (!apt.isUncommittedQuote && apt.status !== "uncommitted_quote") {
-      setConfirmedAppointment(saved);
+      if (!saved.isUncommittedQuote && saved.status !== "uncommitted_quote") {
+        setConfirmedAppointment(saved);
+      }
     }
+    return saved;
   };
 
   const handlePreReservationDone = (pre: PreReservation) => {
@@ -521,25 +620,71 @@ export default function ClientHomePage() {
           )}
 
           {confirmedAppointment && (
-            <div className="p-8 sm:p-10 rounded-3xl bg-white border border-emerald-400 shadow-2xl text-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto border border-emerald-300">
-                <CheckCircle2 className="w-8 h-8 text-emerald-600" />
+            <div
+              className={`p-8 sm:p-10 rounded-3xl bg-white shadow-2xl text-center space-y-4 border ${
+                confirmedAppointment.status === "pending_confirmation"
+                  ? "border-amber-400"
+                  : "border-emerald-400"
+              }`}
+            >
+              <div
+                className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto border ${
+                  confirmedAppointment.status === "pending_confirmation"
+                    ? "bg-amber-50 text-amber-700 border-amber-300"
+                    : "bg-emerald-50 text-emerald-700 border-emerald-300"
+                }`}
+              >
+                {confirmedAppointment.status === "pending_confirmation" ? (
+                  <Clock className="w-8 h-8 text-amber-600" />
+                ) : (
+                  <CheckCircle2 className="w-8 h-8 text-emerald-600" />
+                )}
               </div>
               <span className="font-gwendolyn text-3xl sm:text-4xl text-[#C7A03A] block">
-                Tudo pronto para receber você
+                {confirmedAppointment.status === "pending_confirmation"
+                  ? "Solicitação Recebida! Aguardando Confirmação"
+                  : "Tudo pronto para receber você"}
               </span>
               <h2 className="text-2xl sm:text-3xl font-bold text-[#1D3D3C] font-editorial">
-                Horário Confirmado na Agenda!
+                {confirmedAppointment.status === "pending_confirmation"
+                  ? "Horário Reservado — Aguardando Confirmação da Gleicy"
+                  : "Horário Confirmado na Agenda!"}
               </h2>
               <p className="text-sm text-[#736455] leading-relaxed max-w-xl mx-auto">
-                <strong>{confirmedAppointment.clientName}</strong>, seu horário para <strong>{confirmedAppointment.serviceTitle}</strong> foi reservado para o dia <strong>{confirmedAppointment.date}</strong> às <strong>{confirmedAppointment.startTime}</strong> (término previsto às {confirmedAppointment.endTime}).
+                {confirmedAppointment.status === "pending_confirmation" ? (
+                  <>
+                    <strong>{confirmedAppointment.clientName}</strong>, sua solicitação para{" "}
+                    <strong>{confirmedAppointment.serviceTitle}</strong> no dia{" "}
+                    <strong>{confirmedAppointment.date}</strong> às{" "}
+                    <strong>{confirmedAppointment.startTime}</strong> (término previsto às{" "}
+                    {confirmedAppointment.endTime}) foi recebida! Este horário já está reservado para você enquanto a Gleicy analisa e confirma.
+                  </>
+                ) : (
+                  <>
+                    <strong>{confirmedAppointment.clientName}</strong>, seu horário para{" "}
+                    <strong>{confirmedAppointment.serviceTitle}</strong> foi reservado para o dia{" "}
+                    <strong>{confirmedAppointment.date}</strong> às{" "}
+                    <strong>{confirmedAppointment.startTime}</strong> (término previsto às{" "}
+                    {confirmedAppointment.endTime}).
+                  </>
+                )}
               </p>
-              <button
-                onClick={() => setConfirmedAppointment(null)}
-                className="mt-3 px-7 py-3 rounded-xl bg-[#1D3D3C] text-white text-xs font-bold uppercase tracking-wider hover:bg-[#28504D] transition-all shadow-sm"
-              >
-                Voltar à Página Principal
-              </button>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                {confirmedAppointment.status === "pending_confirmation" && (
+                  <Link
+                    href="/meus-agendamentos"
+                    className="px-7 py-3 rounded-xl bg-[#C7A03A] text-[#1D3D3C] text-xs font-bold uppercase tracking-wider hover:opacity-95 transition-all shadow-sm"
+                  >
+                    Acompanhar em Meus Agendamentos
+                  </Link>
+                )}
+                <button
+                  onClick={() => setConfirmedAppointment(null)}
+                  className="px-7 py-3 rounded-xl bg-[#1D3D3C] text-white text-xs font-bold uppercase tracking-wider hover:bg-[#28504D] transition-all shadow-sm"
+                >
+                  Voltar à Página Principal
+                </button>
+              </div>
             </div>
           )}
         </section>
