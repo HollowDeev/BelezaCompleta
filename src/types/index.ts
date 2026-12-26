@@ -7,3 +7,4 @@ export * from "./salon";
 export * from "./service";
 export * from "./triage";
 export * from "./tutorial";
+export * from "./whatsapp";

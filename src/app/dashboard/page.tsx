@@ -64,7 +64,7 @@ import Link from "next/link";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, profile, role, loading: authLoading, signOut } = useAuth();
+  const { user, profile, role, session, loading: authLoading, signOut } = useAuth();
 
   // Estados principais da aplicação
   const [adminTab, setAdminTab] = useState<AdminTab>("operacao");
@@ -109,6 +109,10 @@ export default function DashboardPage() {
   const [editingProposal, setEditingProposal] = useState<LuxuryProposal | null>(null);
   const [isCreatingManualProposal, setIsCreatingManualProposal] = useState<boolean>(false);
   const [viewingProposalModal, setViewingProposalModal] = useState<LuxuryProposal | null>(null);
+  const [proposalSendNotice, setProposalSendNotice] = useState<{
+    status: "sending" | "sent" | "fallback";
+    clientName: string;
+  } | null>(null);
 
   // Estados de Sincronização do WhatsApp no Dashboard
   const [waState, setWaState] = useState<"open" | "connecting" | "close" | "loading">("loading");
@@ -116,9 +120,16 @@ export default function DashboardPage() {
   const [isRemovingWhatsAppSync, setIsRemovingWhatsAppSync] = useState(false);
   const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<"contato" | "meta" | "mensagens" | "senha" | "perfil">("contato");
 
+  const getAuthHeaders = (includeJson = false): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    if (includeJson) headers["Content-Type"] = "application/json";
+    if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+    return headers;
+  };
+
   const checkDashboardWhatsApp = async () => {
     try {
-      const res = await fetch("/api/whatsapp/status");
+      const res = await fetch("/api/whatsapp/status", { headers: getAuthHeaders() });
       const data = await res.json();
       setWaState(data.state || "close");
     } catch {
@@ -129,7 +140,10 @@ export default function DashboardPage() {
   const handleRemoveWhatsAppSyncFromDashboard = async () => {
     setIsRemovingWhatsAppSync(true);
     try {
-      const res = await fetch("/api/whatsapp/disconnect", { method: "POST" });
+      const res = await fetch("/api/whatsapp/disconnect", {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (data.success) {
         setWaState("close");
@@ -143,10 +157,11 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     checkDashboardWhatsApp();
     const interval = setInterval(checkDashboardWhatsApp, 8000);
     return () => clearInterval(interval);
-  }, []);
+  }, [authLoading, session?.access_token]);
 
   // Estados do Algoritmo de Ensino (Tutorial Interativo, Novidades da Atualização & Central)
   const [isTutorialTourOpen, setIsTutorialTourOpen] = useState(false);
@@ -468,16 +483,31 @@ export default function DashboardPage() {
     await refreshAll();
 
     const template = organization?.settings?.defaultConfirmationMessage || DEFAULT_CONFIRMATION_MESSAGE;
-    const msg = interpolateMessageTokens(template, {
-      cliente: apt.clientName,
-      servico: apt.serviceTitle,
-      data: apt.date,
-      horario: apt.startTime,
-      valor: formatBRL(apt.price),
-    });
-    if (apt.clientPhone && typeof window !== "undefined") {
-      const waLink = generateWhatsAppLink(apt.clientPhone, msg);
-      window.open(waLink, "_blank", "noopener,noreferrer");
+    if (apt.clientPhone) {
+      let sentViaApi = false;
+      try {
+        const res = await fetch("/api/whatsapp/send-confirmation", {
+          method: "POST",
+          headers: getAuthHeaders(true),
+          body: JSON.stringify({ appointmentId: confirmedApt.id, appointment: confirmedApt, template }),
+        });
+        const data = await res.json().catch(() => ({}));
+        sentViaApi = Boolean(res.ok && data?.success);
+      } catch {
+        sentViaApi = false;
+      }
+
+      if (!sentViaApi && typeof window !== "undefined") {
+        const msg = interpolateMessageTokens(template, {
+          cliente: apt.clientName,
+          servico: apt.serviceTitle,
+          data: apt.date,
+          horario: apt.startTime,
+          valor: formatBRL(apt.price),
+        });
+        const waLink = generateWhatsAppLink(apt.clientPhone, msg);
+        window.open(waLink, "_blank", "noopener,noreferrer");
+      }
     }
   };
 
@@ -563,17 +593,32 @@ export default function DashboardPage() {
 
     await refreshAll();
 
-    if (openWhatsApp && submission.clientPhone && typeof window !== "undefined") {
+    if (openWhatsApp && submission.clientPhone) {
       const template = organization?.settings?.defaultConfirmationMessage || DEFAULT_CONFIRMATION_MESSAGE;
-      const msg = interpolateMessageTokens(template, {
-        cliente: submission.clientName,
-        servico: srv?.title || submission.serviceTitle,
-        data: date,
-        horario: time,
-        valor: formatBRL(price || aptToSave.price),
-      });
-      const waLink = generateWhatsAppLink(submission.clientPhone, msg);
-      window.open(waLink, "_blank", "noopener,noreferrer");
+      let sentViaApi = false;
+      try {
+        const res = await fetch("/api/whatsapp/send-confirmation", {
+          method: "POST",
+          headers: getAuthHeaders(true),
+          body: JSON.stringify({ appointmentId: aptToSave.id, appointment: aptToSave, template }),
+        });
+        const data = await res.json().catch(() => ({}));
+        sentViaApi = Boolean(res.ok && data?.success);
+      } catch {
+        sentViaApi = false;
+      }
+
+      if (!sentViaApi && typeof window !== "undefined") {
+        const msg = interpolateMessageTokens(template, {
+          cliente: submission.clientName,
+          servico: srv?.title || submission.serviceTitle,
+          data: date,
+          horario: time,
+          valor: formatBRL(price || aptToSave.price),
+        });
+        const waLink = generateWhatsAppLink(submission.clientPhone, msg);
+        window.open(waLink, "_blank", "noopener,noreferrer");
+      }
     }
   };
 
@@ -608,31 +653,40 @@ export default function DashboardPage() {
     setEditingProposal(null);
     setViewingProposalModal(savedProposal);
 
-    // Disparo automático via API WhatsApp (Docker) com fallback para WhatsApp Web
+    // Disparo automático via API WhatsApp (Bot) com aviso visual na tela e fallback para WhatsApp Web
     if (savedProposal.clientPhone) {
+      setProposalSendNotice({ status: "sending", clientName: savedProposal.clientName });
       try {
         const sendRes = await fetch("/api/whatsapp/send-proposal", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ proposal: savedProposal }),
+          headers: getAuthHeaders(true),
+          body: JSON.stringify({ proposalId: savedProposal.id, proposal: savedProposal }),
         });
         const sendData = await sendRes.json().catch(() => ({}));
-        if (!sendData.success && openWhatsApp) {
-          const origin = typeof window !== "undefined" ? window.location.origin : "";
-          const proposalUrl = `${origin}/proposta/${savedProposal.id}`;
-          const msg = `Olá, ${savedProposal.clientName}! ✨\n\nSua proposta personalizada do Espaço da Beleza Gleicy Ronha já está pronta com todo carinho!\n\nVocê pode conferir todos os detalhes, valores e confirmar seu horário no link abaixo:\n🔗 ${proposalUrl}\n\nQualquer dúvida estou à disposição!`;
-          const waLink = generateWhatsAppLink(savedProposal.clientPhone, msg);
-          window.open(waLink, "_blank", "noopener,noreferrer");
+        if (sendRes.ok && sendData.success) {
+          setProposalSendNotice({ status: "sent", clientName: savedProposal.clientName });
+        } else {
+          setProposalSendNotice({ status: "fallback", clientName: savedProposal.clientName });
+          if (openWhatsApp) {
+            const origin = typeof window !== "undefined" ? window.location.origin : "";
+            const proposalUrl = `${origin}/proposta/${savedProposal.id}`;
+            const msg = `Olá, ${savedProposal.clientName}! ✨\n\nSua proposta personalizada do Espaço da Beleza Gleicy Ronha já está pronta!\n\nAcesse o link para analisar, aprovar e confirmar seu agendamento:\n🔗 ${proposalUrl}\n\nSe quiser mudar algum detalhe, responda com 0 para falar diretamente com a Gleicy!`;
+            const waLink = generateWhatsAppLink(savedProposal.clientPhone, msg);
+            window.open(waLink, "_blank", "noopener,noreferrer");
+          }
         }
       } catch {
+        setProposalSendNotice({ status: "fallback", clientName: savedProposal.clientName });
         if (openWhatsApp) {
           const origin = typeof window !== "undefined" ? window.location.origin : "";
           const proposalUrl = `${origin}/proposta/${savedProposal.id}`;
-          const msg = `Olá, ${savedProposal.clientName}! ✨\n\nSua proposta personalizada do Espaço da Beleza Gleicy Ronha já está pronta com todo carinho!\n\nVocê pode conferir todos os detalhes, valores e confirmar seu horário no link abaixo:\n🔗 ${proposalUrl}\n\nQualquer dúvida estou à disposição!`;
+          const msg = `Olá, ${savedProposal.clientName}! ✨\n\nSua proposta personalizada do Espaço da Beleza Gleicy Ronha já está pronta!\n\nAcesse o link para analisar, aprovar e confirmar seu agendamento:\n🔗 ${proposalUrl}\n\nSe quiser mudar algum detalhe, responda com 0 para falar diretamente com a Gleicy!`;
           const waLink = generateWhatsAppLink(savedProposal.clientPhone, msg);
           window.open(waLink, "_blank", "noopener,noreferrer");
         }
       }
+    } else {
+      setProposalSendNotice(null);
     }
   };
 
@@ -1211,19 +1265,39 @@ export default function DashboardPage() {
 
               <div className="flex items-center gap-2 relative z-10">
                 {viewingProposalModal.clientPhone && (
-                  <a
-                    href={generateWhatsAppLink(
-                      viewingProposalModal.clientPhone,
-                      `Olá, ${viewingProposalModal.clientName}! ✨\n\nSua proposta comercial personalizada do Espaço da Beleza Gleicy Ronha já está pronta com todo carinho!\n\nVocê pode conferir todos os detalhes, valores e confirmar seu horário no link abaixo:\n🔗 ${typeof window !== "undefined" ? window.location.origin : ""}/proposta/${viewingProposalModal.id}\n\nQualquer dúvida estou à disposição!`
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const prop = viewingProposalModal;
+                      const fallbackMsg = `Olá, ${prop.clientName}! ✨\n\nSua proposta comercial personalizada do Espaço da Beleza Gleicy Ronha já está pronta com todo carinho!\n\nVocê pode conferir todos os detalhes, valores e confirmar seu horário no link abaixo:\n🔗 ${typeof window !== "undefined" ? window.location.origin : ""}/proposta/${prop.id}\n\nQualquer dúvida estou à disposição!`;
+                      let sentViaApi = false;
+                      try {
+                        const res = await fetch("/api/whatsapp/send-proposal", {
+                          method: "POST",
+                          headers: getAuthHeaders(true),
+                          body: JSON.stringify({ proposalId: prop.id, proposal: prop }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        sentViaApi = Boolean(res.ok && data?.success);
+                      } catch {
+                        sentViaApi = false;
+                      }
+                      if (sentViaApi) {
+                        alert("Proposta enviada automaticamente pelo bot do WhatsApp! ✅");
+                      } else if (typeof window !== "undefined") {
+                        window.open(
+                          generateWhatsAppLink(prop.clientPhone, fallbackMsg),
+                          "_blank",
+                          "noopener,noreferrer"
+                        );
+                      }
+                    }}
                     className="px-3.5 py-1.5 text-xs font-bold text-[#1D3D3C] gold-gradient hover:opacity-95 rounded-xl flex items-center gap-1.5 transition-all shadow-md active:scale-95"
-                    title="Enviar proposta diretamente no WhatsApp da cliente"
+                    title="Enviar proposta automaticamente pelo bot do WhatsApp (fallback para WhatsApp Web)"
                   >
                     <MessageCircle className="w-3.5 h-3.5 fill-[#1D3D3C]" />
                     <span>Enviar no WhatsApp</span>
-                  </a>
+                  </button>
                 )}
 
                 <button
@@ -1259,17 +1333,41 @@ export default function DashboardPage() {
             </div>
 
             {viewingProposalModal.clientPhone && (
-              <div className="bg-emerald-50 border-b border-emerald-100 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900 shrink-0">
+              <div
+                className={`border-b px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 ${
+                  proposalSendNotice?.status === "fallback"
+                    ? "bg-amber-50 border-amber-200 text-amber-900"
+                    : "bg-emerald-50 border-emerald-100 text-emerald-900"
+                }`}
+              >
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>
-                    Proposta pronta para envio para <strong>{viewingProposalModal.clientName}</strong> ({viewingProposalModal.clientPhone}).
+                    {proposalSendNotice?.status === "sending" ? (
+                      <>
+                        Avisando <strong>{viewingProposalModal.clientName}</strong> automaticamente pelo bot do WhatsApp...
+                      </>
+                    ) : proposalSendNotice?.status === "sent" ? (
+                      <>
+                        <strong>Proposta enviada!</strong> O bot já avisou{" "}
+                        <strong>{viewingProposalModal.clientName}</strong> no WhatsApp ({viewingProposalModal.clientPhone}).
+                      </>
+                    ) : proposalSendNotice?.status === "fallback" ? (
+                      <>
+                        Não foi possível enviar pelo bot agora. Clique ao lado para enviar manualmente para{" "}
+                        <strong>{viewingProposalModal.clientName}</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Proposta pronta para envio para <strong>{viewingProposalModal.clientName}</strong> ({viewingProposalModal.clientPhone}).
+                      </>
+                    )}
                   </span>
                 </div>
                 <a
                   href={generateWhatsAppLink(
                     viewingProposalModal.clientPhone,
-                    `Olá, ${viewingProposalModal.clientName}! ✨\n\nSua proposta personalizada do Espaço da Beleza Gleicy Ronha já está pronta com todo carinho!\n\nVocê pode conferir todos os detalhes, valores e confirmar seu horário no link abaixo:\n🔗 ${typeof window !== "undefined" ? window.location.origin : ""}/proposta/${viewingProposalModal.id}\n\nQualquer dúvida estou à disposição!`
+                    `Olá, ${viewingProposalModal.clientName}! ✨\n\nSua proposta personalizada do Espaço da Beleza Gleicy Ronha já está pronta!\n\nAcesse o link para analisar, aprovar e confirmar seu agendamento:\n🔗 ${typeof window !== "undefined" ? window.location.origin : ""}/proposta/${viewingProposalModal.id}\n\nSe quiser mudar algum detalhe, responda com 0 para falar diretamente com a Gleicy!`
                   )}
                   target="_blank"
                   rel="noopener noreferrer"

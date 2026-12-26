@@ -18,6 +18,7 @@ export interface ClientPortalLookupResponse {
 
 export interface ClientPortalLookupDeps {
   supabaseClient?: SupabaseClient | null;
+  orgId?: string;
   fallbackGetAppointments?: (normalizedPhone: string) => Promise<Appointment[]> | Appointment[];
   fallbackGetProposals?: (normalizedPhone: string) => Promise<LuxuryProposal[]> | LuxuryProposal[];
 }
@@ -99,6 +100,8 @@ export function mapAppointmentRow(a: any): Appointment {
     procedures: Array.isArray(a.procedures) ? a.procedures : [],
     isUncommittedQuote: Boolean(a.is_uncommitted_quote),
     notes: a.notes,
+    clientConfirmedAt: a.client_confirmed_at || undefined,
+    clientConfirmationSource: a.client_confirmation_source || undefined,
     createdAt: a.created_at,
   };
 }
@@ -127,18 +130,25 @@ export async function lookupClientPortalRecords(
       const last4 = normalized.slice(-4);
       const last4Pattern = `%${last4.split("").join("%")}%`;
 
+      let aptQuery = supabaseClient
+        .from("appointments")
+        .select("*, profiles(name), services(title)")
+        .ilike("client_phone", last4Pattern);
+      let propQuery = supabaseClient
+        .from("proposals")
+        .select("*")
+        .ilike("client_phone", last4Pattern);
+
+      if (deps?.orgId) {
+        aptQuery = aptQuery.eq("org_id", deps.orgId);
+        propQuery = propQuery.eq("org_id", deps.orgId);
+      }
+
       const [aptsRes, propsRes] = await Promise.all([
-        supabaseClient
-          .from("appointments")
-          .select("*, profiles(name), services(title)")
-          .ilike("client_phone", last4Pattern)
+        aptQuery
           .order("date", { ascending: true })
           .order("start_time", { ascending: true }),
-        supabaseClient
-          .from("proposals")
-          .select("*")
-          .ilike("client_phone", last4Pattern)
-          .order("created_at", { ascending: false }),
+        propQuery.order("created_at", { ascending: false }),
       ]);
 
       if (aptsRes.error || propsRes.error) {

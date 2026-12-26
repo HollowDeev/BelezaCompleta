@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { LuxuryProposal } from "@/types/proposal";
 import { Appointment } from "@/types/appointment";
-import { formatBRL } from "@/lib/utils";
+import { formatBRL, generateWhatsAppLink } from "@/lib/utils";
 import { formatBrazilianPhoneInput, isPlaceholderBrazilianPhone, normalizeBrazilianPhone } from "@/lib/phone";
 import { getAppointmentStatusBadge, getProposalStatusBadge } from "@/lib/appointments/badges";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
@@ -30,6 +30,14 @@ export default function MeusAgendamentosPage() {
   const [hasSearched, setHasSearched] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"todos" | "agendamentos" | "propostas">("todos");
+  const [salonPhone, setSalonPhone] = useState<string>("");
+
+  useEffect(() => {
+    const localOrg = SalonStore.getOrganization();
+    if (localOrg?.phone) {
+      setSalonPhone(localOrg.phone);
+    }
+  }, []);
 
   const handleSearchWithPhone = async (phoneToSearch: string) => {
     const clean = normalizeBrazilianPhone(phoneToSearch);
@@ -159,16 +167,20 @@ export default function MeusAgendamentosPage() {
             />
           </Link>
 
-          <a
-            href="https://wa.me/5511999999999"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] hover:bg-[#EEE8DD] transition-all flex items-center gap-1.5 text-xs font-semibold"
-            title="Fale conosco no WhatsApp"
-          >
-            <Phone className="w-3.5 h-3.5 text-emerald-700" />
-            <span className="hidden sm:inline">WhatsApp</span>
-          </a>
+          {salonPhone ? (
+            <a
+              href={generateWhatsAppLink(salonPhone, "Olá! Gostaria de falar com o salão sobre meus agendamentos.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] hover:bg-[#EEE8DD] transition-all flex items-center gap-1.5 text-xs font-semibold"
+              title="Fale conosco no WhatsApp"
+            >
+              <Phone className="w-3.5 h-3.5 text-emerald-700" />
+              <span className="hidden sm:inline">WhatsApp</span>
+            </a>
+          ) : (
+            <div className="w-8" />
+          )}
         </div>
       </header>
 

@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { SalonOrganization, UserProfile } from "@/types/salon";
 import { SupabaseDataService } from "@/lib/supabase/api";
+import { useAuth } from "@/lib/supabase/authContext";
 import { formatBRL } from "@/lib/utils";
 import {
   DEFAULT_CONFIRMATION_MESSAGE,
   interpolateMessageTokens,
 } from "@/lib/whatsapp/confirmation";
+import { WhatsAppBotManager } from "./WhatsAppBotManager";
 import {
   Building2,
   Phone,
@@ -102,16 +104,29 @@ export function SalonSettingsView({
     setTimeout(() => setToast(null), 4000);
   };
 
+  const { session } = useAuth();
+  const getAuthHeaders = (): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    if (session?.access_token) {
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+    return headers;
+  };
+
   // Estado: WhatsApp API & Docker (Evolution API)
   const [waState, setWaState] = useState<"loading" | "open" | "connecting" | "close">("loading");
   const [waQrCode, setWaQrCode] = useState<string | null>(null);
   const [waLoading, setWaLoading] = useState(false);
   const [cronTriggering, setCronTriggering] = useState(false);
   const [showRemoveSyncConfirm, setShowRemoveSyncConfirm] = useState(false);
+  const waStateRef = useRef(waState);
+  const waQrCodeRef = useRef(waQrCode);
+  waStateRef.current = waState;
+  waQrCodeRef.current = waQrCode;
 
   const checkWhatsAppStatus = async () => {
     try {
-      const res = await fetch("/api/whatsapp/status");
+      const res = await fetch("/api/whatsapp/status", { headers: getAuthHeaders() });
       const data = await res.json();
       setWaState(data.state || "close");
       if (data.state === "open") {
@@ -125,10 +140,16 @@ export function SalonSettingsView({
   const handleConnectWhatsApp = async () => {
     setWaLoading(true);
     try {
-      const res = await fetch("/api/whatsapp/connect", { method: "POST" });
+      const res = await fetch("/api/whatsapp/connect", {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       setWaState((data.state as any) || "connecting");
-      if (data.qrcode) {
+      if (data.state === "open") {
+        setWaQrCode(null);
+        showToast("WhatsApp já está conectado e sincronizado!");
+      } else if (data.qrcode) {
         setWaQrCode(data.qrcode);
         showToast("QR Code gerado! Aponte o WhatsApp do celular para conectar.");
       } else {
@@ -145,7 +166,10 @@ export function SalonSettingsView({
     setWaLoading(true);
     setShowRemoveSyncConfirm(false);
     try {
-      const res = await fetch("/api/whatsapp/disconnect", { method: "POST" });
+      const res = await fetch("/api/whatsapp/disconnect", {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (data.success) {
         setWaState("close");
@@ -164,14 +188,14 @@ export function SalonSettingsView({
   const handleTriggerNotifications = async () => {
     setCronTriggering(true);
     try {
-      const res = await fetch("/api/cron/notifications");
+      const res = await fetch("/api/cron/notifications", { headers: getAuthHeaders() });
       const data = await res.json();
       if (data.status === "success") {
         showToast(
           `Notificações processadas! Lembretes 24h: ${data.remindersSentCount}, Pós-atendimento: ${data.followupsSentCount}`
         );
       } else {
-        showToast(data.reason || "Nenhuma notificação pendente no momento.");
+        showToast(data.reason || data.error || "Nenhuma notificação pendente no momento.");
       }
     } catch {
       showToast("Erro ao processar notificações.", "error");
@@ -184,15 +208,14 @@ export function SalonSettingsView({
     if (activeSubTab !== "mensagens") return;
     checkWhatsAppStatus();
 
-    // Auto-polling para detectar leitura do QR Code sem precisar clicar em verificar
     const interval = setInterval(() => {
-      if (waState === "connecting" || waQrCode) {
+      if (waStateRef.current === "connecting" || waQrCodeRef.current) {
         checkWhatsAppStatus();
       }
     }, 4000);
 
     return () => clearInterval(interval);
-  }, [activeSubTab, waState, waQrCode]);
+  }, [activeSubTab, session?.access_token]);
 
   // Salvar Informações do Salão & Contato (Sincronizado ao site)
   const handleSaveContact = async (e: React.FormEvent) => {
@@ -940,6 +963,9 @@ export function SalonSettingsView({
               </div>
             </div>
           </div>
+
+          {/* Painel Completo de Gestão do Bot Determinístico (Conversas, FAQ, Logs e Liga/Desliga) */}
+          <WhatsAppBotManager />
         </div>
       )}
 

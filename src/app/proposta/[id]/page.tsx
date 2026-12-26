@@ -6,6 +6,7 @@ import { LuxuryProposal } from "@/types/proposal";
 import { SupabaseDataService } from "@/lib/supabase/api";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { LuxuryProposalPDF } from "@/components/proposal/LuxuryProposalPDF";
+import { generateWhatsAppLink } from "@/lib/utils";
 import { Sparkles, Scissors, PhoneCall, AlertCircle } from "lucide-react";
 import Link from "next/link";
 
@@ -16,6 +17,15 @@ function ProposalView() {
   const [proposal, setProposal] = useState<LuxuryProposal | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [salonPhone, setSalonPhone] = useState<string>("");
+
+  useEffect(() => {
+    SupabaseDataService.getOrganization()
+      .then((org) => {
+        if (org?.phone) setSalonPhone(org.phone);
+      })
+      .catch(() => null);
+  }, []);
 
   useEffect(() => {
     async function loadProposal() {
@@ -144,15 +154,20 @@ function ProposalView() {
           >
             Ir para a Página Inicial
           </Link>
-          <a
-            href="https://wa.me/5511987654321?text=Ol%C3%A1!%20Gostaria%20de%20consultar%20minha%20proposta%20personalizada."
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-5 py-2.5 rounded-xl text-xs font-bold text-white chocolate-gradient hover:opacity-95 transition-all shadow-xs flex items-center gap-1.5"
-          >
-            <PhoneCall className="w-3.5 h-3.5 text-[#C59B27]" />
-            <span>Falar com o Espaço Gleicy</span>
-          </a>
+          {salonPhone && (
+            <a
+              href={generateWhatsAppLink(
+                salonPhone,
+                "Olá! Gostaria de consultar minha proposta personalizada."
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-5 py-2.5 rounded-xl text-xs font-bold text-white chocolate-gradient hover:opacity-95 transition-all shadow-xs flex items-center gap-1.5"
+            >
+              <PhoneCall className="w-3.5 h-3.5 text-[#C59B27]" />
+              <span>Falar com o Espaço Gleicy</span>
+            </a>
+          )}
         </div>
       </div>
     );

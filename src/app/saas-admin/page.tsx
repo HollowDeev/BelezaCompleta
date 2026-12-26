@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/supabase/authContext";
 import { SupabaseDataService } from "@/lib/supabase/api";
 import { SalonOrganization, UserProfile } from "@/types/salon";
+import type { AiCostTelemetryReport } from "@/lib/whatsapp/aiCostEstimator";
+import { formatBRL } from "@/lib/utils";
 import {
   ShieldCheck,
   Building2,
@@ -22,12 +24,13 @@ import {
   Sparkles,
   ExternalLink,
   Lock,
+  TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
 
 export default function SaaSAdminPage() {
   const router = useRouter();
-  const { user, profile, role, loading: authLoading, signOut } = useAuth();
+  const { user, profile, role, session, loading: authLoading, signOut } = useAuth();
 
   const [organization, setOrganization] = useState<SalonOrganization | null>(null);
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
@@ -37,6 +40,13 @@ export default function SaaSAdminPage() {
   const [triageCount, setTriageCount] = useState(0);
   const [loadingData, setLoadingData] = useState(true);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Telemetria & Simulador de Custo de IA (Exclusivo Super Admin)
+  const [aiEstimateDays, setAiEstimateDays] = useState<7 | 30 | 90>(30);
+  const [aiSelectedOrgId, setAiSelectedOrgId] = useState<string>("all");
+  const [aiOrgs, setAiOrgs] = useState<Array<{ id: string; name: string }>>([]);
+  const [aiReport, setAiReport] = useState<AiCostTelemetryReport | null>(null);
+  const [loadingAiReport, setLoadingAiReport] = useState(false);
 
   // Verificação de autenticação e papel de Super Admin
   useEffect(() => {
@@ -74,11 +84,39 @@ export default function SaaSAdminPage() {
     }
   };
 
+  const loadAiTelemetry = async (days = aiEstimateDays, orgId = aiSelectedOrgId) => {
+    if (!session?.access_token) return;
+    setLoadingAiReport(true);
+    try {
+      const res = await fetch(
+        `/api/whatsapp/ai-estimate?days=${days}&orgId=${encodeURIComponent(orgId)}`,
+        {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data.report) setAiReport(data.report);
+        if (Array.isArray(data.organizations)) setAiOrgs(data.organizations);
+      }
+    } catch (err) {
+      console.error("Error loading AI telemetry", err);
+    } finally {
+      setLoadingAiReport(false);
+    }
+  };
+
   useEffect(() => {
     if (user && role === "super_admin") {
       loadAllData();
     }
   }, [user, role]);
+
+  useEffect(() => {
+    if (user && role === "super_admin" && session?.access_token) {
+      loadAiTelemetry(aiEstimateDays, aiSelectedOrgId);
+    }
+  }, [user, role, session?.access_token, aiEstimateDays, aiSelectedOrgId]);
 
   const handleToggleSharedMode = async () => {
     if (!organization) return;
@@ -332,6 +370,163 @@ export default function SaaSAdminPage() {
               ))}
             </div>
           </div>
+        </div>
+
+        {/* Telemetria FinOps & Simulador de Custo de IA (Exclusivo Super Admin) */}
+        <div className="bg-[#1E120E] border border-[#3D251E] rounded-3xl p-6 shadow-xl space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#3D251E]">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-[#E5C158]" />
+                <span>Simulador de Custo de IA — WhatsApp (Exclusivo Super Admin)</span>
+              </h3>
+              <p className="text-xs text-[#A8988F] mt-0.5">
+                Projeção mensal baseada nos rastros reais de mensagens, tokens e minutos de áudio recebidos pelo bot (cotação US$ 1 = R$ {aiReport?.usdToBrl.toFixed(2) || "6,00"}).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {aiOrgs.length > 0 && (
+                <select
+                  value={aiSelectedOrgId}
+                  onChange={(e) => setAiSelectedOrgId(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-[#2D1914] border border-[#4A322B] text-xs font-semibold text-[#F5EDE4] outline-none"
+                >
+                  <option value="all">Todos os Salões (SaaS)</option>
+                  {aiOrgs.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {([7, 30, 90] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setAiEstimateDays(d)}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    aiEstimateDays === d
+                      ? "bg-gradient-to-r from-[#c59b27] to-[#8C6B1B] text-[#1E120E] border-transparent"
+                      : "bg-[#2D1914] text-[#C4B2A7] border-[#4A322B] hover:text-white"
+                  }`}
+                >
+                  {d}d
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => loadAiTelemetry(aiEstimateDays, aiSelectedOrgId)}
+                disabled={loadingAiReport}
+                className="p-2 rounded-xl bg-[#2D1914] border border-[#4A322B] text-[#E5C158] hover:bg-[#3D251E] transition-colors"
+                title="Recalcular telemetria"
+              >
+                <RefreshCw className={`w-4 h-4 ${loadingAiReport ? "animate-spin" : ""}`} />
+              </button>
+            </div>
+          </div>
+
+          {!aiReport || aiReport.metrics.totalInboundMessages === 0 ? (
+            <div className="p-6 rounded-2xl border border-dashed border-[#4A322B] bg-[#2D1914]/40 text-center text-xs text-[#A8988F]">
+              Ainda não há mensagens recebidas neste período. Assim que o bot começar a atender clientes reais, este painel exibirá a projeção de custo mensal por modelo de IA e transcrição de áudio.
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="bg-[#2D1914]/70 border border-[#4A322B] rounded-2xl p-4">
+                  <span className="text-[10px] uppercase font-bold text-[#A8988F]">
+                    Turnos Projetados / Mês
+                  </span>
+                  <div className="text-xl font-bold text-white mt-1">
+                    {aiReport.metrics.projectedMonthlyTurns}
+                  </div>
+                  <span className="text-[10px] text-emerald-400">
+                    -{aiReport.metrics.debounceSavingsPercent}% c/ agrupamento
+                  </span>
+                </div>
+
+                <div className="bg-[#2D1914]/70 border border-[#4A322B] rounded-2xl p-4">
+                  <span className="text-[10px] uppercase font-bold text-[#A8988F]">
+                    Acionaria IA (Híbrido)
+                  </span>
+                  <div className="text-xl font-bold text-[#E5C158] mt-1">
+                    {aiReport.metrics.hybridTriggerPercent}%
+                  </div>
+                  <span className="text-[10px] text-[#A8988F]">
+                    ~{aiReport.metrics.projectedMonthlyHybridTurns} turnos/mês
+                  </span>
+                </div>
+
+                <div className="bg-[#2D1914]/70 border border-[#4A322B] rounded-2xl p-4">
+                  <span className="text-[10px] uppercase font-bold text-[#A8988F]">
+                    Áudios Recebidos
+                  </span>
+                  <div className="text-xl font-bold text-white mt-1">
+                    {aiReport.metrics.totalAudioMessages}
+                  </div>
+                  <span className="text-[10px] text-[#A8988F]">
+                    ~{aiReport.metrics.projectedMonthlyAudioMinutes} min/mês (Whisper)
+                  </span>
+                </div>
+
+                <div className="bg-[#2D1914]/70 border border-[#4A322B] rounded-2xl p-4">
+                  <span className="text-[10px] uppercase font-bold text-[#A8988F]">
+                    Contatos Únicos
+                  </span>
+                  <div className="text-xl font-bold text-white mt-1">
+                    {aiReport.metrics.uniqueContacts}
+                  </div>
+                  <span className="text-[10px] text-[#A8988F]">
+                    Base: {aiReport.observedDays} dia(s) real(is)
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#4A322B] bg-[#2D1914]/50 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#2D1914] border-b border-[#4A322B] text-[10px] uppercase text-[#A8988F]">
+                    <tr>
+                      <th className="px-4 py-3 font-bold">Modelo de IA</th>
+                      <th className="px-4 py-3 font-bold">Modo Híbrido + Áudio</th>
+                      <th className="px-4 py-3 font-bold">Modo 100% IA + Áudio</th>
+                      <th className="px-4 py-3 font-bold hidden sm:table-cell">Indicação</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#3D251E]">
+                    {aiReport.models.map((m) => (
+                      <tr key={m.modelId} className="hover:bg-[#3D251E]/40">
+                        <td className="px-4 py-3">
+                          <p className="font-bold text-white">{m.modelName}</p>
+                          <p className="text-[10px] text-[#A8988F]">{m.provider}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-bold text-emerald-400">
+                            {formatBRL(m.hybridTotalWithAudioBrl)}/mês
+                          </p>
+                          <p className="text-[10px] text-[#A8988F]">
+                            US$ {(m.hybridMonthlyUsd + m.whisperMonthlyUsd).toFixed(3)}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-bold text-[#E5C158]">
+                            {formatBRL(m.fullAiTotalWithAudioBrl)}/mês
+                          </p>
+                          <p className="text-[10px] text-[#A8988F]">
+                            US$ {(m.fullAiMonthlyUsd + m.whisperMonthlyUsd).toFixed(3)}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-[11px] text-[#C4B2A7] hidden sm:table-cell">
+                          {m.note}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Gestão de Perfis Cadastrados */}

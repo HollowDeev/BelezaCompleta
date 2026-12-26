@@ -72,5 +72,7 @@ export interface Appointment {
   proposalExpiresAt?: string;
 
   notes?: string;
+  clientConfirmedAt?: string;
+  clientConfirmationSource?: string;
   createdAt: string;
 }

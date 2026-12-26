@@ -3,6 +3,7 @@ import { Appointment, ScheduledStepBlock } from "@/types/appointment";
 import { ProposalTechnicalStep } from "@/types/proposal";
 import { BlackFridayCampaign, BlackFridayCampaignRow } from "@/types/blackFriday";
 import { formatTimeHHmm, parseHHmmToMinutes } from "@/lib/utils";
+import { getBrazilDateParts } from "@/lib/whatsapp/textNormalization";
 
 export interface AvailableSlot {
   time: string; // HH:mm
@@ -237,10 +238,10 @@ export function calculateDaySlotGrid(
     0
   );
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const brNow = getBrazilDateParts(new Date());
+  const todayStr = brNow.isoDate;
   const isToday = date === todayStr;
-  const now = new Date();
-  const currentMinutesToday = isToday ? now.getHours() * 60 + now.getMinutes() : -1;
+  const currentMinutesToday = isToday ? brNow.minutesSinceMidnight : -1;
 
   // Coleta os minutos candidatos do dia:
   // 1. Minutos regulares com base no intervalo

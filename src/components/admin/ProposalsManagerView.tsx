@@ -4,6 +4,7 @@ import { useState } from "react";
 import { LuxuryProposal } from "@/types/proposal";
 import { formatBRL, generateWhatsAppLink } from "@/lib/utils";
 import { generateProposalWhatsAppMessage } from "@/lib/proposals/sharing";
+import { useAuth } from "@/lib/supabase/authContext";
 import {
   FileText,
   Copy,
@@ -69,6 +70,38 @@ export function ProposalsManagerView({
   const approvedCount = proposals.filter((p) => p.status === "approved").length;
   const totalCount = proposals.length;
   const conversionRate = totalCount > 0 ? Math.round((approvedCount / totalCount) * 100) : 0;
+
+  const { session } = useAuth();
+  const [sendingProposalId, setSendingProposalId] = useState<string | null>(null);
+  const [sentProposalId, setSentProposalId] = useState<string | null>(null);
+
+  const handleSendProposalViaBot = async (prop: LuxuryProposal, fallbackUrl: string) => {
+    if (!prop.clientPhone) return;
+    setSendingProposalId(prop.id);
+    let sentViaApi = false;
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+      const res = await fetch("/api/whatsapp/send-proposal", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ proposalId: prop.id, proposal: prop }),
+      });
+      const data = await res.json().catch(() => ({}));
+      sentViaApi = Boolean(res.ok && data?.success);
+    } catch {
+      sentViaApi = false;
+    } finally {
+      setSendingProposalId(null);
+    }
+
+    if (sentViaApi) {
+      setSentProposalId(prop.id);
+      setTimeout(() => setSentProposalId((prev) => (prev === prop.id ? null : prev)), 3000);
+    } else if (typeof window !== "undefined") {
+      window.open(fallbackUrl, "_blank", "noopener,noreferrer");
+    }
+  };
 
   return (
     <div data-tutorial="proposals-manager" className="bg-white/85 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-[#D8D0BD] shadow-xs space-y-6 relative overflow-hidden">
@@ -247,16 +280,29 @@ export function ProposalsManagerView({
                       <ExternalLink className="w-3.5 h-3.5 text-[#C59B27]" />
                     </a>
 
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-2xs"
-                      title="Enviar proposta diretamente no WhatsApp"
+                    <button
+                      type="button"
+                      disabled={sendingProposalId === prop.id || !prop.clientPhone}
+                      onClick={() => handleSendProposalViaBot(prop, whatsappUrl)}
+                      className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-2xs disabled:opacity-50 ${
+                        sentProposalId === prop.id
+                          ? "bg-emerald-700 text-white"
+                          : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                      }`}
+                      title="Enviar proposta automaticamente pelo bot do WhatsApp (fallback para WhatsApp Web)"
                     >
-                      <MessageCircle className="w-3.5 h-3.5 fill-white" />
-                      <span>WhatsApp</span>
-                    </a>
+                      {sentProposalId === prop.id ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Enviado!</span>
+                        </>
+                      ) : (
+                        <>
+                          <MessageCircle className="w-3.5 h-3.5 fill-white" />
+                          <span>{sendingProposalId === prop.id ? "Enviando..." : "WhatsApp"}</span>
+                        </>
+                      )}
+                    </button>
 
                     <button
                       onClick={() => handleCopyLink(prop.id)}
