@@ -20,6 +20,8 @@ import {
   Pencil,
   Trash2,
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 interface ServiceManagerProps {
@@ -51,8 +53,9 @@ export function ServiceManager({
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   // Paginação de serviços (5 em 5)
-  const PAGE_SIZE = 5;
+  const PAGE_SIZE = 6;
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
+  const [expandedServiceSteps, setExpandedServiceSteps] = useState<Record<string, boolean>>({});
 
   // Espelhar Questionário
   const handleMirror = async () => {
@@ -114,28 +117,18 @@ export function ServiceManager({
       {/* Pattern de Arcos de Oliva sutil */}
       <div className="absolute inset-0 bg-pattern-arches-olive opacity-[0.03] pointer-events-none" />
 
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#D8D0BD] relative z-10">
+      {/* Top Header Enxuto */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-[#D8D0BD] relative z-10">
         <div>
-          <span className="text-[10px] uppercase tracking-widest text-[#80611F] font-bold block mb-1">
-            Engenharia de Procedimentos • Espaço da Beleza
+          <span className="text-[10px] uppercase tracking-widest text-[#80611F] font-bold block">
+            Catálogo &amp; Etapas
           </span>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-[#1D3D3C]">
-            Serviços &amp; Procedimentos
+          <h2 className="text-xl sm:text-2xl font-extrabold text-[#1D3D3C] flex items-center gap-2">
+            <span>Serviços &amp; Procedimentos</span>
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF7F2] text-[#736455] border border-[#D8D0BD]">
+              {services.length}
+            </span>
           </h2>
-
-          {/* Grafismo Oficial 1 - Linha Orgânica Dourada */}
-          <div className="relative w-36 sm:w-44 h-2.5 my-1.5 opacity-80 pointer-events-none">
-            <img
-              src="/brand/Grafismos/linha-grafismo-1.png"
-              alt=""
-              className="w-full h-full object-contain object-left"
-            />
-          </div>
-
-          <p className="text-xs text-[#736455] mt-0.5">
-            Cadastre novos serviços, edite preços, configure etapas ativas vs pausas químicas de encaixe.
-          </p>
         </div>
 
         <div className="flex items-center space-x-3 w-full sm:w-auto justify-between sm:justify-end">
@@ -292,15 +285,38 @@ export function ServiceManager({
                   </div>
                 </div>
 
-                {/* Detalhe dos Blocos de Etapas (Motor de Pausas) */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-[#80611F] block">
-                      Estrutura de Tempo • {totalDuration} min no total:
+                {/* Detalhe dos Blocos de Etapas sob Demanda (Revelação Progressiva) */}
+                <div className="pt-2.5 border-t border-[#D8D0BD]/60">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedServiceSteps((prev) => ({
+                        ...prev,
+                        [service.id]: !prev[service.id],
+                      }))
+                    }
+                    className="w-full flex items-center justify-between text-left text-xs font-semibold text-[#80611F] hover:text-[#1D3D3C] transition-colors"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#C7A03A]" />
+                      <span>
+                        Duração total: <strong className="text-[#1D3D3C]">{totalDuration} min</strong> •{" "}
+                        {service.steps.length} etapa(s)
+                        {service.steps.some((s) => s.type === "pause") ? " (com pausa de encaixe)" : ""}
+                      </span>
                     </span>
-                  </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold">
+                      <span>{expandedServiceSteps[service.id] ? "Ocultar etapas" : "Ver etapas"}</span>
+                      {expandedServiceSteps[service.id] ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </span>
+                  </button>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                  {expandedServiceSteps[service.id] && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 mt-3 animate-fade-in">
                     {service.steps.map((step, idx) => {
                       const isPause = step.type === "pause";
 
@@ -348,6 +364,7 @@ export function ServiceManager({
                       );
                     })}
                   </div>
+                  )}
                 </div>
               </div>
             );

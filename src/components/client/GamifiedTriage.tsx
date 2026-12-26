@@ -1053,97 +1053,51 @@ export function GamifiedTriage({
                   </div>
                 </div>
               ) : (
-                /* Quando a data ESTÁ aberta: Exibir Grade Completa (Livres, Ocupados e Encaixes) */
+                /* Quando a data ESTÁ aberta: Exibir Apenas Horários Livres Limpos */
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-semibold text-[#5E372C] block">
-                      Horários para {service.title}:
+                    <span className="text-xs font-bold text-[#2D1914] block">
+                      Horários disponíveis ({availableSlots.length}):
                     </span>
-                    <div className="flex items-center gap-3 text-[10px]">
-                      <span className="flex items-center gap-1 text-emerald-700 font-semibold">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-                        {availableSlots.length} Livres
-                      </span>
-                      <span className="flex items-center gap-1 text-stone-400 font-medium">
-                        <span className="w-2 h-2 rounded-full bg-stone-300 inline-block" />
-                        {dayGridSlots.filter((s) => s.status === "occupied").length} Ocupados
-                      </span>
-                      {dayGridSlots.some((s) => s.isEncaixe) && (
-                        <span className="flex items-center gap-1 text-amber-700 font-bold">
-                          <Zap className="w-2.5 h-2.5 text-amber-500" />
-                          Encaixe
-                        </span>
-                      )}
-                    </div>
                   </div>
 
                   {availableSlots.length === 0 ? (
                     <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-center text-xs text-amber-900 space-y-1">
-                      <p className="font-bold">Todos os horários desta data estão ocupados.</p>
+                      <p className="font-bold">Todos os horários desta data já foram preenchidos.</p>
                       <p className="text-[11px] text-amber-800">
-                        Selecione outra data acima com vagas disponíveis ou escolha uma data fechada para solicitar encaixe especial.
+                        Selecione outra data acima ou escolha um dia fechado para pedir encaixe especial.
                       </p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-1.5 sm:gap-2 max-h-52 overflow-y-auto p-0.5 scrollbar-thin">
-                      {dayGridSlots.map((slot, idx) => {
-                        const isSelected = preferredSlot === slot.time && slot.isAvailable;
-                        const isOccupied = slot.status === "occupied";
-                        const isBreak = slot.status === "break";
-                        const isPast = slot.status === "past";
-                        const isClickable = slot.isAvailable;
-
-                        if (isBreak || isPast) return null;
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 max-h-52 overflow-y-auto p-0.5 scrollbar-thin">
+                      {availableSlots.map((slot, idx) => {
+                        const isSelected = preferredSlot === slot.time;
 
                         return (
                           <button
                             key={idx}
                             type="button"
-                            disabled={!isClickable}
                             onClick={() => {
-                              if (isClickable) {
-                                setPreferredSlot(slot.time);
-                                setSelectedSlotObj(slot);
-                              }
+                              setPreferredSlot(slot.time);
+                              setSelectedSlotObj(slot);
                             }}
-                            title={isOccupied ? "Horário indisponível: Já existe um atendimento agendado neste período." : slot.conflictReason}
-                            className={`p-2.5 rounded-xl text-xs font-semibold border text-center transition-all flex flex-col items-center justify-center relative ${
+                            className={`py-2.5 px-2 rounded-xl text-xs font-semibold border text-center transition-all flex flex-col items-center justify-center active:scale-95 ${
                               isSelected
-                                ? "border-[#C59B27] bg-[#FDF9F0] text-[#2D1914] ring-2 ring-[#C59B27]/40 shadow-xs"
-                                : isOccupied
-                                ? "border-stone-200 bg-stone-100/80 text-stone-400 cursor-not-allowed opacity-60"
-                                : slot.isEncaixe
-                                ? "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
+                                ? "border-[#C7A03A] bg-[#1D3D3C] text-white ring-2 ring-[#C7A03A]/40 shadow-xs"
                                 : "border-[#E7DCCE] bg-white text-[#44271F] hover:bg-[#FAF7F2]"
                             }`}
                           >
-                            <div className="flex items-center gap-1 font-extrabold">
-                              {isOccupied && <Lock className="w-2.5 h-2.5 text-stone-400" />}
-                              <span>{slot.time}</span>
-                            </div>
-
-                            <span className="text-[9px] text-stone-500">
-                              {isOccupied ? "Ocupado" : `até ${slot.endTime}`}
+                            <span className="font-extrabold">{slot.time}</span>
+                            <span
+                              className={`text-[9px] mt-0.5 ${
+                                isSelected ? "text-[#D9B85F]" : "text-stone-500"
+                              }`}
+                            >
+                              até {slot.endTime}
                             </span>
-
-                            {slot.isEncaixe && (
-                              <span className="mt-1 px-1.5 py-0.2 rounded-full text-[8px] bg-amber-200 text-amber-900 font-bold flex items-center gap-0.5">
-                                <Zap className="w-2 h-2 text-amber-700" />
-                                Pausa Química
-                              </span>
-                            )}
                           </button>
                         );
                       })}
-                    </div>
-                  )}
-
-                  {selectedSlotObj?.isEncaixe && (
-                    <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-1.5">
-                      <Zap className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      <span>
-                        <strong>Horário Otimizado (Encaixe em Pausa Química):</strong> Este slot se inicia no momento em que outro procedimento entra em tempo de pausa, permitindo seu atendimento com total dedicação e sem espera!
-                      </span>
                     </div>
                   )}
                 </div>
@@ -1152,8 +1106,8 @@ export function GamifiedTriage({
           </div>
         )}
 
-        {/* Controles de Navegação */}
-        <div className="mt-8 pt-6 border-t border-[#E7DCCE]/60 flex items-center justify-between">
+        {/* Controles Fixos de Navegação */}
+        <div className="sticky bottom-0 z-20 -mx-3.5 sm:mx-0 px-3.5 sm:px-0 mt-6 py-3 sm:pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-0 bg-white/95 backdrop-blur-md border-t border-[#E7DCCE]/80 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={handlePrev}

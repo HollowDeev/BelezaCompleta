@@ -105,25 +105,15 @@ export function ProposalsManagerView({
 
   return (
     <div data-tutorial="proposals-manager" className="bg-white/85 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-[#D8D0BD] shadow-xs space-y-5 sm:space-y-6 relative overflow-hidden">
-      {/* Topo da Gestão de Propostas */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#D8D0BD]/70 pb-5">
+      {/* Topo Enxuto da Gestão de Propostas */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#D8D0BD]/70 pb-4">
         <div>
           <span className="text-[10px] uppercase tracking-widest text-[#80611F] font-bold block">
-            Central Comercial Gleicy Ronha
+            Central Comercial
           </span>
-
           <h2 className="text-xl sm:text-2xl font-bold text-[#1D3D3C] font-sans">
-            Propostas Comerciais Personalizadas
+            Propostas Personalizadas
           </h2>
-
-          {/* Grafismo Oficial 1 - Linha Orgânica Dourada */}
-          <div className="relative w-36 sm:w-44 h-2.5 my-1.5 opacity-80 pointer-events-none">
-            <img
-              src="/brand/Grafismos/linha-grafismo-1.png"
-              alt=""
-              className="w-full h-full object-contain object-left"
-            />
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">

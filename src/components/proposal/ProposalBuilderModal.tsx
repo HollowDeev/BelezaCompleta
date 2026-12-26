@@ -2571,8 +2571,8 @@ export function ProposalBuilderModal({
           )}
         </div>
 
-        {/* Rodapé de Ações Finais */}
-        <div className="px-4 py-3 pb-6 sm:p-5 border-t border-[#E7DCCE] bg-stone-50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        {/* Rodapé Fixo de Ações Finais */}
+        <div className="sticky bottom-0 z-20 px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5 border-t border-[#E7DCCE] bg-stone-50/95 backdrop-blur-md flex flex-wrap items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}

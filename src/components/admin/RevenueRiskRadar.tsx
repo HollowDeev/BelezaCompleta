@@ -110,48 +110,37 @@ export function RevenueRiskRadar({ clients, appointments }: RevenueRiskRadarProp
   }
 
   return (
-    <div className="bg-[#1A0F0C] rounded-3xl p-6 sm:p-7 text-white border-2 border-amber-500/40 shadow-xl relative overflow-hidden transition-all">
-      {/* Brilho de fundo sutil */}
-      <div className="absolute top-0 right-0 w-72 h-72 bg-gradient-to-br from-amber-500/10 to-transparent rounded-full blur-3xl pointer-events-none" />
-
-      {/* Topo / Card Principal Compacto */}
-      <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-        <div className="space-y-1.5">
-          <div className="flex items-center space-x-2 text-xs uppercase font-bold tracking-wider text-amber-400">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>Receita em Risco • Inteligência de Reativação</span>
+    <div className="bg-[#1A0F0C] rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-white border border-amber-500/40 shadow-md relative overflow-hidden transition-all">
+      {/* Barra Compacta de Revelação Progressiva */}
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-4 h-4 text-amber-400" />
           </div>
-
-          <div className="flex flex-wrap items-baseline gap-3">
-            <span className="text-2xl sm:text-3xl font-editorial font-extrabold text-amber-300">
-              {formatBRL(totalRiskRevenue)}
-            </span>
-            <span className="text-xs sm:text-sm text-stone-300">
-              em receita parada estimada
-            </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-xs font-bold text-amber-300">
+                Receita parada: {formatBRL(totalRiskRevenue)}
+              </span>
+              <span className="text-[11px] text-stone-400">
+                • <strong className="text-white">{atRiskClients.length} clientes</strong> há +60 dias sem retorno
+              </span>
+            </div>
           </div>
-
-          <p className="text-xs text-stone-400">
-            <strong className="text-white font-semibold">{atRiskClients.length} clientes VIPs e recorrentes</strong> estão sem retorno há mais de 60 dias.
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="px-4 py-2.5 text-xs font-bold text-[#1A0F0C] bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 rounded-xl shadow-md transition-all flex items-center gap-2 active:scale-95"
-          >
-            <MessageCircle className="w-4 h-4 text-[#1A0F0C]" />
-            <span>
-              {isExpanded ? "Ocultar Lista de Clientes" : "Ver Lista e Enviar Mensagem de Resgate 💬"}
-            </span>
-            {isExpanded ? (
-              <ChevronUp className="w-3.5 h-3.5 text-[#1A0F0C]" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5 text-[#1A0F0C]" />
-            )}
-          </button>
-        </div>
+        <button
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="px-3.5 py-2 text-xs font-bold text-[#1A0F0C] bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
+        >
+          <MessageCircle className="w-3.5 h-3.5 text-[#1A0F0C]" />
+          <span>{isExpanded ? "Ocultar Resgate" : "Reativar Clientes"}</span>
+          {isExpanded ? (
+            <ChevronUp className="w-3.5 h-3.5 text-[#1A0F0C]" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-[#1A0F0C]" />
+          )}
+        </button>
       </div>
 
       {/* Lista Expandida de Clientes em Risco */}

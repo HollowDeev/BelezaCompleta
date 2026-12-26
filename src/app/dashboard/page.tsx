@@ -55,6 +55,8 @@ import {
   MessageCircle,
   Trash2,
   Plus,
+  CalendarCheck,
+  Bell,
 } from "lucide-react";
 import { formatBRL, generateWhatsAppLink } from "@/lib/utils";
 import { getPendingUntriagedBadgeCount } from "@/lib/appointments/badges";
@@ -121,6 +123,7 @@ export default function DashboardPage() {
   const [showDashboardDisconnectModal, setShowDashboardDisconnectModal] = useState(false);
   const [isRemovingWhatsAppSync, setIsRemovingWhatsAppSync] = useState(false);
   const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<"contato" | "meta" | "mensagens" | "senha" | "perfil">("contato");
+  const [availabilitySubTab, setAvailabilitySubTab] = useState<"disponibilidade" | "pre-reservas">("disponibilidade");
 
   const getAuthHeaders = (includeJson = false): Record<string, string> => {
     const headers: Record<string, string> = {};
@@ -1104,77 +1107,121 @@ export default function DashboardPage() {
           )}
 
           {adminTab === "abertura-agenda" && (
-            <div className="space-y-8">
-              <AvailabilityManagerView
-                orgId={organization?.id || "11111111-1111-4111-8111-111111111111"}
-                professionalId={profile?.id || "58f26242-1e53-432e-b924-dea25ee2068a"}
-                dataService={SupabaseDataService}
-                appointments={appointments}
-              />
-              <PreReservationQueue
-                orgId={organization?.id || "11111111-1111-4111-8111-111111111111"}
-                professionalId={profile?.id || "58f26242-1e53-432e-b924-dea25ee2068a"}
-                dataService={SupabaseDataService}
-                onConvertToAppointment={(pr) => {
-                  setNewAppointmentPrefill({
-                    date: pr.requestedDate,
-                    time: pr.preferredTime || (pr.preferredPeriod === "manha" ? "09:30" : "14:00"),
-                    clientName: pr.clientName,
-                    clientPhone: pr.clientPhone,
-                    serviceId: pr.serviceId,
-                    preReservationId: pr.id,
-                  });
-                  setIsNewAppointmentModalOpen(true);
-                }}
-                onViewTriage={(subId) => {
-                  setAdminTab("triagens");
-                  const sub = triageSubmissions.find((s) => s.id === subId);
-                  if (sub) {
-                    setActiveSubmissionForProposal(sub);
-                  }
-                }}
-                onBuildProposal={(pr) => {
-                  setActivePreReservationForProposal(pr);
-                  const existingSub = pr.triageSubmissionId
-                    ? triageSubmissions.find((s) => s.id === pr.triageSubmissionId)
-                    : null;
-                  if (existingSub) {
-                    setActiveSubmissionForProposal(existingSub);
-                  } else {
-                    const mappedSub: TriageSubmission = {
-                      id: pr.triageSubmissionId || `sub-pr-${pr.id}`,
-                      orgId: pr.orgId,
-                      formId: "form-pr-custom",
-                      serviceId: pr.serviceId || "srv-custom",
-                      serviceTitle: pr.serviceName || "Atendimento Personalizado",
+            <div className="space-y-4 sm:space-y-5">
+              {/* Abas Limpas no Topo: Disponibilidade vs Solicitações de Encaixe */}
+              <div className="grid grid-cols-2 sm:inline-flex p-1 bg-white/90 backdrop-blur-md rounded-2xl border border-[#D8D0BD] shadow-2xs gap-1">
+                <button
+                  type="button"
+                  onClick={() => setAvailabilitySubTab("disponibilidade")}
+                  className={`px-3.5 sm:px-5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                    availabilitySubTab === "disponibilidade"
+                      ? "bg-[#1D3D3C] text-[#D9B85F] shadow-xs"
+                      : "text-[#736455] hover:text-[#1D3D3C]"
+                  }`}
+                >
+                  <CalendarCheck className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Disponibilidade &amp; Turnos</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAvailabilitySubTab("pre-reservas")}
+                  className={`px-3.5 sm:px-5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                    availabilitySubTab === "pre-reservas"
+                      ? "bg-[#1D3D3C] text-[#D9B85F] shadow-xs"
+                      : "text-[#736455] hover:text-[#1D3D3C]"
+                  }`}
+                >
+                  <Bell className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Pré-Reservas</span>
+                  {pendingPreReservationsCount > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                        availabilitySubTab === "pre-reservas"
+                          ? "bg-[#C7A03A] text-[#1D3D3C]"
+                          : "bg-amber-100 text-amber-900 border border-amber-300"
+                      }`}
+                    >
+                      {pendingPreReservationsCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {availabilitySubTab === "disponibilidade" ? (
+                <AvailabilityManagerView
+                  orgId={organization?.id || "11111111-1111-4111-8111-111111111111"}
+                  professionalId={profile?.id || "58f26242-1e53-432e-b924-dea25ee2068a"}
+                  dataService={SupabaseDataService}
+                  appointments={appointments}
+                  onOpenPreReservations={() => setAvailabilitySubTab("pre-reservas")}
+                />
+              ) : (
+                <PreReservationQueue
+                  orgId={organization?.id || "11111111-1111-4111-8111-111111111111"}
+                  professionalId={profile?.id || "58f26242-1e53-432e-b924-dea25ee2068a"}
+                  dataService={SupabaseDataService}
+                  onConvertToAppointment={(pr) => {
+                    setNewAppointmentPrefill({
+                      date: pr.requestedDate,
+                      time: pr.preferredTime || (pr.preferredPeriod === "manha" ? "09:30" : "14:00"),
                       clientName: pr.clientName,
                       clientPhone: pr.clientPhone,
-                      clientEmail: pr.clientEmail || "",
-                      preferredDate: pr.requestedDate,
-                      preferredTimeSlot:
-                        pr.preferredTime ||
-                        (pr.preferredPeriod === "manha"
-                          ? "Encaixe (Manhã)"
-                          : pr.preferredPeriod === "tarde"
-                          ? "Encaixe (Tarde)"
-                          : "Encaixe (Flexível)"),
-                      answers: pr.adminNotes
-                        ? [
-                            {
-                              questionId: "notes",
-                              questionTitle: "Observações da Pré-Reserva",
-                              answerText: pr.adminNotes,
-                            },
-                          ]
-                        : [],
-                      photos: {},
-                      status: "pending_review",
-                      submittedAt: pr.createdAt || new Date().toISOString(),
-                    };
-                    setActiveSubmissionForProposal(mappedSub);
-                  }
-                }}
-              />
+                      serviceId: pr.serviceId,
+                      preReservationId: pr.id,
+                    });
+                    setIsNewAppointmentModalOpen(true);
+                  }}
+                  onViewTriage={(subId) => {
+                    setAdminTab("triagens");
+                    const sub = triageSubmissions.find((s) => s.id === subId);
+                    if (sub) {
+                      setActiveSubmissionForProposal(sub);
+                    }
+                  }}
+                  onBuildProposal={(pr) => {
+                    setActivePreReservationForProposal(pr);
+                    const existingSub = pr.triageSubmissionId
+                      ? triageSubmissions.find((s) => s.id === pr.triageSubmissionId)
+                      : null;
+                    if (existingSub) {
+                      setActiveSubmissionForProposal(existingSub);
+                    } else {
+                      const mappedSub: TriageSubmission = {
+                        id: pr.triageSubmissionId || `sub-pr-${pr.id}`,
+                        orgId: pr.orgId,
+                        formId: "form-pr-custom",
+                        serviceId: pr.serviceId || "srv-custom",
+                        serviceTitle: pr.serviceName || "Atendimento Personalizado",
+                        clientName: pr.clientName,
+                        clientPhone: pr.clientPhone,
+                        clientEmail: pr.clientEmail || "",
+                        preferredDate: pr.requestedDate,
+                        preferredTimeSlot:
+                          pr.preferredTime ||
+                          (pr.preferredPeriod === "manha"
+                            ? "Encaixe (Manhã)"
+                            : pr.preferredPeriod === "tarde"
+                            ? "Encaixe (Tarde)"
+                            : "Encaixe (Flexível)"),
+                        answers: pr.adminNotes
+                          ? [
+                              {
+                                questionId: "notes",
+                                questionTitle: "Observações da Pré-Reserva",
+                                answerText: pr.adminNotes,
+                              },
+                            ]
+                          : [],
+                        photos: {},
+                        status: "pending_review",
+                        submittedAt: pr.createdAt || new Date().toISOString(),
+                      };
+                      setActiveSubmissionForProposal(mappedSub);
+                    }
+                  }}
+                />
+              )}
             </div>
           )}
 

@@ -96,21 +96,18 @@ export function TriageFormsManagerView({
 
   return (
     <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-[#E7DCCE] shadow-xs space-y-5 sm:space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#E7DCCE]/60">
+      {/* Top Header Enxuto */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-[#E7DCCE]/60">
         <div>
           <span className="text-[10px] uppercase tracking-widest text-[#AD841D] font-bold block">
-            Cadastros & Configurações
+            Diagnóstico &amp; Anamnese
           </span>
           <h2 className="font-editorial text-xl sm:text-2xl font-bold text-[#2D1914]">
-            Modelos de Triagem & Anamnese Capilar
+            Modelos de Triagem ({forms.length})
           </h2>
-          <p className="text-xs text-stone-500 mt-0.5">
-            Crie e edite questionários de diagnóstico online para identificar curvaturas, químicas incompatíveis e receber fotos das clientes.
-          </p>
         </div>
 
-        <div className="flex items-center space-x-3 shrink-0">
+        <div className="flex items-center space-x-3 shrink-0 w-full sm:w-auto justify-end">
           {feedbackMsg && (
             <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl font-medium animate-fade-in">
               {feedbackMsg}

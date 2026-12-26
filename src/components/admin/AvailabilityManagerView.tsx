@@ -5,28 +5,22 @@ import { SupabaseDataService } from "@/lib/supabase/api";
 import { AvailableDay, AvailabilityTemplate, DayAvailabilityConfig } from "@/types/availability";
 import { Appointment } from "@/types/appointment";
 import {
-  CalendarCheck,
   ChevronLeft,
   ChevronRight,
   Clock,
   Coffee,
   CheckCircle2,
   XCircle,
-  AlertTriangle,
   Sliders,
   Sparkles,
   Info,
-  Calendar as CalendarIcon,
   Check,
   Plus,
-  Trash2,
-  Edit2,
   RefreshCw,
   Sun,
   Sunrise,
   Sunset,
-  Scissors,
-  HelpCircle,
+  X,
 } from "lucide-react";
 
 interface AvailabilityManagerViewProps {
@@ -42,10 +36,11 @@ export function AvailabilityManagerView({
   professionalId,
   dataService = SupabaseDataService,
   appointments = [],
-  onOpenPreReservations,
 }: AvailabilityManagerViewProps) {
-  // Navegação de Mês/Ano (sincronizado dinamicamente em relação ao mês e ano atuais)
-  const [currentYearMonth, setCurrentYearMonth] = useState({ year: 2026, month: 11 });
+  const [currentYearMonth, setCurrentYearMonth] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() + 1 };
+  });
   const [todayStr, setTodayStr] = useState("");
 
   useEffect(() => {
@@ -53,20 +48,19 @@ export function AvailabilityManagerView({
     const y = now.getFullYear();
     const m = now.getMonth() + 1;
     const d = now.getDate();
-    setCurrentYearMonth({ year: y, month: m });
     setTodayStr(`${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
   }, []);
+
   const [availableDays, setAvailableDays] = useState<AvailableDay[]>([]);
   const [templates, setTemplates] = useState<AvailabilityTemplate[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
 
-  // Seleção de Múltiplos Dias: conjunto de strings 'YYYY-MM-DD'
   const [selectedDates, setSelectedDates] = useState<Set<string>>(new Set());
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
 
-  // Estado do formulário de configuração dos horários para os dias selecionados
   const [startTime, setStartTime] = useState("09:00");
-  const [endTime, setEndTime] = useState("18:00");
+  const [endTime, setEndTime] = useState("19:00");
   const [hasLunchBreak, setHasLunchBreak] = useState(true);
   const [breakStart, setBreakStart] = useState("12:30");
   const [breakEnd, setBreakEnd] = useState("13:30");
@@ -74,24 +68,14 @@ export function AvailabilityManagerView({
   const [customNotes, setCustomNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Estado do Popover / Ação Rápida de Dia Aberto
-  const [activeDayMenu, setActiveDayMenu] = useState<{
-    dateStr: string;
-    dayObj: AvailableDay;
-    x?: number;
-    y?: number;
-  } | null>(null);
-
-  // Modal para salvar novo template
   const [isNewTemplateModalOpen, setIsNewTemplateModalOpen] = useState(false);
   const [newTemplateName, setNewTemplateName] = useState("");
 
   const monthNames = [
     "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
   ];
 
-  // Disparar toast temporário
   const showToast = (text: string, type: "success" | "error" | "info" = "success") => {
     setToastMessage({ text, type });
     setTimeout(() => {
@@ -99,7 +83,6 @@ export function AvailabilityManagerView({
     }, 4500);
   };
 
-  // Carregar dados de disponibilidade do mês visível
   const loadMonthData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -127,7 +110,6 @@ export function AvailabilityManagerView({
     loadMonthData();
   }, [loadMonthData]);
 
-  // Navegação de mês
   const handlePrevMonth = () => {
     if (currentYearMonth.month === 1) {
       setCurrentYearMonth({ year: currentYearMonth.year - 1, month: 12 });
@@ -135,7 +117,7 @@ export function AvailabilityManagerView({
       setCurrentYearMonth({ ...currentYearMonth, month: currentYearMonth.month - 1 });
     }
     setSelectedDates(new Set());
-    setActiveDayMenu(null);
+    setIsMobileDrawerOpen(false);
   };
 
   const handleNextMonth = () => {
@@ -145,21 +127,19 @@ export function AvailabilityManagerView({
       setCurrentYearMonth({ ...currentYearMonth, month: currentYearMonth.month + 1 });
     }
     setSelectedDates(new Set());
-    setActiveDayMenu(null);
+    setIsMobileDrawerOpen(false);
   };
 
   const handleGoToday = () => {
     const now = new Date();
     setCurrentYearMonth({ year: now.getFullYear(), month: now.getMonth() + 1 });
     setSelectedDates(new Set());
-    setActiveDayMenu(null);
+    setIsMobileDrawerOpen(false);
   };
 
-  // Cálculo da grade do calendário
   const daysInMonth = new Date(currentYearMonth.year, currentYearMonth.month, 0).getDate();
   const startDayOffset = new Date(currentYearMonth.year, currentYearMonth.month - 1, 1).getDay();
 
-  // Mapa de dias abertos para acesso rápido O(1)
   const openDaysMap = useMemo(() => {
     const map = new Map<string, AvailableDay>();
     availableDays.forEach((d) => {
@@ -170,41 +150,39 @@ export function AvailabilityManagerView({
     return map;
   }, [availableDays]);
 
-  // Contagem de agendamentos por data
   const appointmentsCountMap = useMemo(() => {
     const map = new Map<string, number>();
     appointments.forEach((a) => {
-      if (a.status !== "cancelled") {
+      if (
+        a.status !== "cancelled" &&
+        a.status !== "pending_proposal" &&
+        a.status !== "uncommitted_quote" &&
+        !a.isUncommittedQuote
+      ) {
         map.set(a.date, (map.get(a.date) || 0) + 1);
       }
     });
     return map;
   }, [appointments]);
 
-  // Estatísticas do Mês
   const monthStats = useMemo(() => {
     let totalOpen = 0;
     let totalBooked = 0;
-    let totalCapacity = 0;
 
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${currentYearMonth.year}-${String(currentYearMonth.month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
       const dayObj = openDaysMap.get(dateStr);
       if (dayObj) {
         totalOpen++;
-        const aptCount = appointmentsCountMap.get(dateStr) || 0;
-        totalBooked += aptCount;
-        totalCapacity += dayObj.maxClients || 8;
+        totalBooked += appointmentsCountMap.get(dateStr) || 0;
       }
     }
 
-    const occupationRate = totalCapacity > 0 ? Math.round((totalBooked / totalCapacity) * 100) : 0;
-    return { totalOpen, totalClosed: daysInMonth - totalOpen, totalBooked, occupationRate };
+    return { totalOpen, totalClosed: daysInMonth - totalOpen, totalBooked };
   }, [daysInMonth, currentYearMonth, openDaysMap, appointmentsCountMap]);
 
-  // Toggle de seleção de data individual
+  // Se 1 único dia aberto for selecionado, pré-carrega seus horários para edição rápida
   const toggleDateSelection = (dateStr: string) => {
-    setActiveDayMenu(null);
     setSelectedDates((prev) => {
       const next = new Set(prev);
       if (next.has(dateStr)) {
@@ -212,26 +190,59 @@ export function AvailabilityManagerView({
       } else {
         next.add(dateStr);
       }
+
+      if (next.size === 1) {
+        const onlyDate = Array.from(next)[0];
+        const existing = openDaysMap.get(onlyDate);
+        if (existing) {
+          setStartTime(existing.startTime.slice(0, 5));
+          setEndTime(existing.endTime.slice(0, 5));
+          if (existing.breakStart && existing.breakEnd) {
+            setHasLunchBreak(true);
+            setBreakStart(existing.breakStart.slice(0, 5));
+            setBreakEnd(existing.breakEnd.slice(0, 5));
+          } else {
+            setHasLunchBreak(false);
+          }
+          setMaxClients(existing.maxClients || 8);
+          setCustomNotes(existing.customNotes || "");
+        }
+      }
       return next;
     });
   };
 
-  // Selecionar Terça a Sábado do mês (dias de maior operação da Gleicy)
+  const singleSelectedDayInfo = useMemo(() => {
+    if (selectedDates.size !== 1) return null;
+    const onlyDate = Array.from(selectedDates)[0];
+    return {
+      dateStr: onlyDate,
+      dayObj: openDaysMap.get(onlyDate) || null,
+      clientCount: appointmentsCountMap.get(onlyDate) || 0,
+    };
+  }, [selectedDates, openDaysMap, appointmentsCountMap]);
+
+  const anySelectedIsOpen = useMemo(() => {
+    for (const d of selectedDates) {
+      if (openDaysMap.has(d)) return true;
+    }
+    return false;
+  }, [selectedDates, openDaysMap]);
+
   const selectTuesdayToSaturday = () => {
     const next = new Set<string>();
     for (let day = 1; day <= daysInMonth; day++) {
       const date = new Date(currentYearMonth.year, currentYearMonth.month - 1, day);
-      const dayOfWeek = date.getDay(); // 0=Dom, 1=Seg, 2=Ter, 3=Qua, 4=Qui, 5=Sex, 6=Sab
+      const dayOfWeek = date.getDay();
       if (dayOfWeek >= 2 && dayOfWeek <= 6) {
         const dateStr = `${currentYearMonth.year}-${String(currentYearMonth.month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
         next.add(dateStr);
       }
     }
     setSelectedDates(next);
-    showToast(`${next.size} dias úteis (Ter-Sáb) selecionados para configuração.`);
+    showToast(`${next.size} dias úteis (Ter–Sáb) selecionados.`);
   };
 
-  // Selecionar todos os dias restantes do mês
   const selectAllMonth = () => {
     const next = new Set<string>();
     for (let day = 1; day <= daysInMonth; day++) {
@@ -242,13 +253,11 @@ export function AvailabilityManagerView({
     showToast(`Todos os ${daysInMonth} dias do mês selecionados.`);
   };
 
-  // Limpar seleção
   const clearSelection = () => {
     setSelectedDates(new Set());
-    setActiveDayMenu(null);
+    setIsMobileDrawerOpen(false);
   };
 
-  // Chips de Horário Rápido
   const applyQuickTime = (type: "manha" | "tarde" | "completo" | "estendido") => {
     switch (type) {
       case "manha":
@@ -278,7 +287,6 @@ export function AvailabilityManagerView({
     }
   };
 
-  // Salvar dias selecionados em lote
   const handleSaveBatch = async () => {
     if (selectedDates.size === 0) return;
     setIsSubmitting(true);
@@ -297,9 +305,9 @@ export function AvailabilityManagerView({
       );
 
       const savedCount = await dataService.saveAvailableDaysBatch(batchConfigs);
-
-      showToast(`✅ ${savedCount || selectedDates.size} dia(s) aberto(s) com sucesso na sua agenda!`, "success");
+      showToast(`✅ ${savedCount || selectedDates.size} dia(s) liberado(s) na agenda!`, "success");
       setSelectedDates(new Set());
+      setIsMobileDrawerOpen(false);
       await loadMonthData();
     } catch (err) {
       console.error("Erro ao salvar dias em lote:", err);
@@ -309,41 +317,24 @@ export function AvailabilityManagerView({
     }
   };
 
-  // Fechar dia individualmente
-  const handleCloseSingleDay = async (dateStr: string) => {
+  const handleCloseSelectedDays = async () => {
+    if (selectedDates.size === 0) return;
+    setIsSubmitting(true);
     try {
-      const success = await dataService.closeAvailableDay(professionalId, dateStr);
-      if (success) {
-        showToast(`Dia ${dateStr.split("-").reverse().join("/")} foi fechado.`, "info");
-        setActiveDayMenu(null);
-        await loadMonthData();
-      } else {
-        showToast("Não foi possível fechar o dia.", "error");
-      }
+      const toClose = Array.from(selectedDates).filter((d) => openDaysMap.has(d));
+      await Promise.all(toClose.map((d) => dataService.closeAvailableDay(professionalId, d)));
+      showToast(`${toClose.length} dia(s) fechado(s) na agenda.`, "info");
+      setSelectedDates(new Set());
+      setIsMobileDrawerOpen(false);
+      await loadMonthData();
     } catch (err) {
-      console.error("Erro ao fechar dia:", err);
-      showToast("Erro ao fechar dia selecionado.", "error");
+      console.error("Erro ao fechar dias:", err);
+      showToast("Erro ao fechar os dias selecionados.", "error");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  // Editar horário de um dia já aberto
-  const handleEditSingleDay = (dayObj: AvailableDay) => {
-    setSelectedDates(new Set([dayObj.date]));
-    setStartTime(dayObj.startTime);
-    setEndTime(dayObj.endTime);
-    if (dayObj.breakStart && dayObj.breakEnd) {
-      setHasLunchBreak(true);
-      setBreakStart(dayObj.breakStart);
-      setBreakEnd(dayObj.breakEnd);
-    } else {
-      setHasLunchBreak(false);
-    }
-    setMaxClients(dayObj.maxClients || 8);
-    setCustomNotes(dayObj.customNotes || "");
-    setActiveDayMenu(null);
-  };
-
-  // Aplicar Template salvo
   const handleApplyTemplate = (tpl: AvailabilityTemplate) => {
     if (selectedDates.size === 0) {
       const nextDates = new Set<string>();
@@ -372,10 +363,9 @@ export function AvailabilityManagerView({
       }
     }
 
-    showToast(`Template "${tpl.name}" aplicado na configuração. Revise e clique em "Abrir Dias".`, "info");
+    showToast(`Template "${tpl.name}" aplicado. Confirme em "Liberar Dias".`, "info");
   };
 
-  // Salvar a configuração atual como novo Template
   const handleSaveAsTemplate = async () => {
     if (!newTemplateName.trim()) return;
     try {
@@ -385,7 +375,7 @@ export function AvailabilityManagerView({
         endTime,
         breakStart: hasLunchBreak ? breakStart : undefined,
         breakEnd: hasLunchBreak ? breakEnd : undefined,
-        isEnabled: dow >= 2 && dow <= 6, // Padrão Ter-Sáb habilitado
+        isEnabled: dow >= 2 && dow <= 6,
       }));
 
       await dataService.saveAvailabilityTemplate({
@@ -395,90 +385,255 @@ export function AvailabilityManagerView({
         daysConfig,
       });
 
-      showToast(`Template "${newTemplateName}" salvo com sucesso!`, "success");
+      showToast(`Template "${newTemplateName}" salvo!`, "success");
       setNewTemplateName("");
       setIsNewTemplateModalOpen(false);
       await loadMonthData();
     } catch (err) {
       console.error("Erro ao salvar template:", err);
-      showToast("Não foi possível salvar o novo template.", "error");
+      showToast("Não foi possível salvar o template.", "error");
     }
   };
 
-  return (
-    <div className="bg-white/85 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3.5 sm:p-8 border border-[#D8D0BD] shadow-xs text-[#1D3D3C] space-y-6 sm:space-y-8 relative overflow-hidden">
-      {/* Pattern de Arcos de Oliva sutil ao fundo */}
-      <div className="absolute inset-0 bg-pattern-arches-olive opacity-[0.03] pointer-events-none" />
+  // Formulário reutilizável de Configuração de Turno (usado no Split-View Desktop e na Gaveta Mobile)
+  const renderShiftConfigForm = () => (
+    <div data-tutorial="abertura-time-config" className="space-y-4 text-[#1D3D3C]">
+      {/* Chips de Turnos Rápidos */}
+      <div className="space-y-1.5">
+        <span className="text-[11px] font-bold text-[#80611F] uppercase tracking-wider block">
+          Turno Rápido (1 toque):
+        </span>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => applyQuickTime("manha")}
+            className="p-2.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all hover:border-[#C7A03A]"
+          >
+            <Sunrise className="w-3.5 h-3.5 text-[#C7A03A]" />
+            <span>Manhã 9h–13h</span>
+          </button>
 
-      {/* Toast de Notificação Inline */}
+          <button
+            type="button"
+            onClick={() => applyQuickTime("tarde")}
+            className="p-2.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all hover:border-[#C7A03A]"
+          >
+            <Sunset className="w-3.5 h-3.5 text-[#80611F]" />
+            <span>Tarde 13h–19h</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => applyQuickTime("completo")}
+            className="p-2.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all hover:border-[#C7A03A]"
+          >
+            <Sun className="w-3.5 h-3.5 text-amber-500" />
+            <span>Completo 9h–19h</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => applyQuickTime("estendido")}
+            className="p-2.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all hover:border-[#C7A03A]"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#C7A03A]" />
+            <span>Estendido 8h30–20h30</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Início, Fim e Limite */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <div>
+          <label className="text-[11px] font-bold text-[#1D3D3C] block mb-1">Início:</label>
+          <input
+            type="time"
+            value={startTime}
+            onChange={(e) => setStartTime(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8D0BD] text-[#1D3D3C] font-semibold text-xs outline-none focus:border-[#C7A03A]"
+          />
+        </div>
+        <div>
+          <label className="text-[11px] font-bold text-[#1D3D3C] block mb-1">Término:</label>
+          <input
+            type="time"
+            value={endTime}
+            onChange={(e) => setEndTime(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8D0BD] text-[#1D3D3C] font-semibold text-xs outline-none focus:border-[#C7A03A]"
+          />
+        </div>
+      </div>
+
+      {/* Almoço & Limite */}
+      <div className="p-3 rounded-xl bg-white border border-[#D8D0BD] space-y-2.5">
+        <div className="flex items-center justify-between">
+          <label htmlFor="lunchToggle" className="text-xs font-bold text-[#1D3D3C] flex items-center gap-1.5 cursor-pointer">
+            <Coffee className="w-3.5 h-3.5 text-[#C7A03A]" />
+            <span>Pausa de Almoço</span>
+          </label>
+          <input
+            type="checkbox"
+            id="lunchToggle"
+            checked={hasLunchBreak}
+            onChange={(e) => setHasLunchBreak(e.target.checked)}
+            className="w-4 h-4 rounded accent-[#1D3D3C] cursor-pointer"
+          />
+        </div>
+
+        {hasLunchBreak && (
+          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#E7DCCE]/60 text-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[#736455]">De:</span>
+              <input
+                type="time"
+                value={breakStart}
+                onChange={(e) => setBreakStart(e.target.value)}
+                className="w-full px-2 py-1 rounded-lg bg-[#FAF7F2] border border-[#D8D0BD] text-xs outline-none"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[#736455]">Até:</span>
+              <input
+                type="time"
+                value={breakEnd}
+                onChange={(e) => setBreakEnd(e.target.value)}
+                className="w-full px-2 py-1 rounded-lg bg-[#FAF7F2] border border-[#D8D0BD] text-xs outline-none"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-3 gap-2.5">
+        <div>
+          <label className="text-[11px] font-bold text-[#1D3D3C] block mb-1">Máx/Dia:</label>
+          <input
+            type="number"
+            min={1}
+            max={25}
+            value={maxClients}
+            onChange={(e) => setMaxClients(Number(e.target.value))}
+            className="w-full px-2.5 py-2 rounded-xl bg-white border border-[#D8D0BD] text-xs font-semibold outline-none"
+          />
+        </div>
+        <div className="col-span-2">
+          <label className="text-[11px] font-bold text-[#1D3D3C] block mb-1">Nota (opcional):</label>
+          <input
+            type="text"
+            placeholder="Ex: Apoio assistente"
+            value={customNotes}
+            onChange={(e) => setCustomNotes(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8D0BD] text-xs outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Templates Salvos */}
+      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+        {templates.map((tpl) => (
+          <button
+            key={tpl.id}
+            type="button"
+            onClick={() => handleApplyTemplate(tpl)}
+            className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-[11px] font-semibold text-[#1D3D3C]"
+          >
+            {tpl.name}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setIsNewTemplateModalOpen(true)}
+          className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#C7A03A]/50 text-[11px] font-semibold text-[#80611F] flex items-center gap-1"
+        >
+          <Plus className="w-3 h-3 text-[#C7A03A]" />
+          <span>Salvar Modelo</span>
+        </button>
+      </div>
+
+      {/* Botões de Ação Primária */}
+      <div className="pt-2 border-t border-[#D8D0BD] flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={handleSaveBatch}
+          disabled={isSubmitting || selectedDates.size === 0}
+          className="w-full py-3 rounded-xl gold-gradient text-[#1D3D3C] font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+        >
+          {isSubmitting ? (
+            <RefreshCw className="w-4 h-4 animate-spin" />
+          ) : (
+            <Check className="w-4 h-4 stroke-[3]" />
+          )}
+          <span>Liberar {selectedDates.size} dia(s) na Agenda</span>
+        </button>
+
+        <div className="flex items-center gap-2">
+          {anySelectedIsOpen && (
+            <button
+              type="button"
+              onClick={handleCloseSelectedDays}
+              disabled={isSubmitting}
+              className="flex-1 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              <span>Fechar Dia(s)</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={clearSelection}
+            className="flex-1 py-2 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#736455] border border-[#D8D0BD] text-xs font-semibold"
+          >
+            Limpar Seleção
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4 sm:space-y-5 relative">
+      {/* Toast */}
       {toastMessage && (
         <div
-          className={`fixed bottom-6 right-6 z-50 px-5 py-3.5 rounded-2xl shadow-xl border flex items-center space-x-3 text-sm font-semibold transition-all duration-300 animate-slide-up ${
+          className={`fixed bottom-24 md:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-50 px-4 py-3 rounded-2xl shadow-xl border flex items-center gap-2.5 text-xs font-semibold animate-fade-in max-w-md mx-auto sm:mx-0 ${
             toastMessage.type === "success"
-              ? "bg-[#1D3D3C] text-[#FCF5EB] border-[#C7A03A]/60 shadow-[#1D3D3C]/30"
+              ? "bg-[#1D3D3C] text-[#FCF5EB] border-[#C7A03A]/60"
               : toastMessage.type === "error"
-              ? "bg-red-950 text-red-100 border-red-500 shadow-red-950/40"
-              : "bg-[#FCF5EB] text-[#1D3D3C] border-[#D8D0BD] shadow-black/20"
+              ? "bg-red-950 text-red-100 border-red-500"
+              : "bg-[#FCF5EB] text-[#1D3D3C] border-[#D8D0BD]"
           }`}
         >
           {toastMessage.type === "success" ? (
-            <CheckCircle2 className="w-5 h-5 text-[#D9B85F] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#D9B85F] shrink-0" />
           ) : toastMessage.type === "error" ? (
-            <XCircle className="w-5 h-5 text-red-400 shrink-0" />
+            <XCircle className="w-4 h-4 text-red-400 shrink-0" />
           ) : (
-            <Info className="w-5 h-5 text-[#80611F] shrink-0" />
+            <Info className="w-4 h-4 text-[#80611F] shrink-0" />
           )}
           <span>{toastMessage.text}</span>
         </div>
       )}
 
-      {/* ============================================================== */}
-      {/* ZONA 1 — CABEÇALHO + CONTROLES DO MÊS + ESTATÍSTICAS + LEGENDA */}
-      {/* ============================================================== */}
-      <div className="space-y-6 relative z-10">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-[#D8D0BD]">
-          <div>
-            <div className="flex items-center space-x-2 text-[11px] uppercase font-extrabold tracking-widest text-[#80611F] mb-1.5">
-              <CalendarCheck className="w-4 h-4 text-[#C7A03A]" />
-              <span>Gestão de Disponibilidade • Gleicy Ronha</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1D3D3C] flex items-center gap-3">
-              <span>Abertura de Agenda</span>
-              <span className="text-xs px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 font-semibold">
-                {monthStats.totalOpen} dias abertos
-              </span>
-            </h1>
-
-            {/* Grafismo Oficial 1 - Linha Orgânica Dourada */}
-            <div className="relative w-36 sm:w-44 h-2.5 my-1.5 opacity-80 pointer-events-none">
-              <img
-                src="/brand/Grafismos/linha-grafismo-1.png"
-                alt=""
-                className="w-full h-full object-contain object-left"
-              />
-            </div>
-
-            <p className="text-xs sm:text-sm text-[#736455] max-w-2xl mt-1 leading-relaxed">
-              Defina os dias e turnos em que você atenderá clientes no Espaço da Beleza. As clientes só conseguirão agendar online nos dias que você liberar aqui.
-            </p>
-          </div>
-
-          {/* Navegação entre Meses */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center bg-[#FAF7F2] rounded-2xl border border-[#D8D0BD] p-1 shadow-xs">
+      {/* BARRA DE TOPO ENXUTA: MÊS + KPIs + SELEÇÃO RÁPIDA */}
+      <div className="bg-white/90 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-[#D8D0BD] shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center bg-[#FAF7F2] rounded-xl border border-[#D8D0BD] p-1">
               <button
+                type="button"
                 onClick={handlePrevMonth}
-                className="p-2.5 rounded-xl hover:bg-[#FCF5EB] text-[#1D3D3C] hover:text-[#80611F] transition-colors"
+                className="w-8 h-8 rounded-lg hover:bg-white text-[#1D3D3C] flex items-center justify-center"
                 title="Mês Anterior"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="px-2 sm:px-4 text-xs sm:text-sm font-bold text-[#1D3D3C] min-w-[110px] sm:min-w-[140px] text-center truncate">
+              <span className="px-2.5 text-sm sm:text-base font-bold text-[#1D3D3C] whitespace-nowrap">
                 {monthNames[currentYearMonth.month - 1]} {currentYearMonth.year}
               </span>
               <button
+                type="button"
                 onClick={handleNextMonth}
-                className="p-2.5 rounded-xl hover:bg-[#FCF5EB] text-[#1D3D3C] hover:text-[#80611F] transition-colors"
+                className="w-8 h-8 rounded-lg hover:bg-white text-[#1D3D3C] flex items-center justify-center"
                 title="Próximo Mês"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -486,535 +641,356 @@ export function AvailabilityManagerView({
             </div>
 
             <button
+              type="button"
               onClick={handleGoToday}
-              className="px-3.5 py-2.5 rounded-2xl bg-[#1D3D3C] hover:bg-[#1D3D3C]/90 border border-[#C7A03A]/40 text-xs font-bold text-[#D9B85F] transition-all hover:border-[#C7A03A] shadow-xs active:scale-95"
+              className="px-3 py-1.5 rounded-xl bg-[#FCF9F0] border border-[#C7A03A]/50 text-xs font-bold text-[#80611F]"
             >
               Hoje
             </button>
 
             <button
+              type="button"
               onClick={loadMonthData}
               disabled={isLoading}
-              className="p-2.5 rounded-2xl bg-[#FAF7F2] hover:bg-[#FCF5EB] border border-[#D8D0BD] text-[#736455] hover:text-[#1D3D3C] transition-all shadow-xs"
-              title="Recarregar Disponibilidade"
+              className="w-8 h-8 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD] text-[#736455] flex items-center justify-center"
+              title="Recarregar"
             >
-              <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin text-[#C7A03A]" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-[#C7A03A]" : ""}`} />
             </button>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+              {monthStats.totalOpen} abertos
+            </span>
+            <span className="px-2.5 py-1 rounded-full bg-[#FAF7F2] text-[#736455] border border-[#D8D0BD] font-semibold">
+              {monthStats.totalBooked} agendados
+            </span>
           </div>
         </div>
 
-        {/* Barra de Ações Rápidas de Seleção e Estatísticas */}
-        <div data-tutorial="abertura-batch-actions" className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#FCF5EB]/80 p-4 rounded-2xl border border-[#D8D0BD]">
-          {/* Botões de Ação de Seleção Rápida */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[#736455] mr-1 flex items-center gap-1.5">
-              <Sliders className="w-3.5 h-3.5 text-[#C7A03A]" />
-              <span>Seleção rápida:</span>
+        {/* Seleção Rápida + Legenda Compacta */}
+        <div
+          data-tutorial="abertura-batch-actions"
+          className="pt-2.5 border-t border-[#E7DCCE]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-bold text-[#80611F] mr-1 flex items-center gap-1">
+              <Sliders className="w-3 h-3 text-[#C7A03A]" />
+              <span>Selecionar:</span>
             </span>
             <button
+              type="button"
               onClick={selectTuesdayToSaturday}
-              className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-xs font-semibold text-[#1D3D3C] transition-all hover:border-[#C7A03A] shadow-xs"
+              className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#EEE8DD] border border-[#D8D0BD] text-xs font-semibold text-[#1D3D3C]"
             >
-              📅 Terça a Sábado
+              Terça a Sábado
             </button>
             <button
+              type="button"
               onClick={selectAllMonth}
-              className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-xs font-semibold text-[#1D3D3C] transition-all hover:border-[#C7A03A] shadow-xs"
+              className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#EEE8DD] border border-[#D8D0BD] text-xs font-semibold text-[#1D3D3C]"
             >
-              🗓️ Todo o Mês
+              Mês Inteiro
             </button>
             {selectedDates.size > 0 && (
               <button
+                type="button"
                 onClick={clearSelection}
-                className="px-3 py-1.5 rounded-xl bg-white hover:bg-red-50 border border-red-200 text-xs font-semibold text-red-600 transition-all shadow-xs"
+                className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
               >
                 ✕ Limpar ({selectedDates.size})
               </button>
             )}
           </div>
 
-          {/* Legenda de Cores */}
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <div className="flex items-center space-x-1.5">
-              <span className="w-3.5 h-3.5 rounded-md bg-[#FAF7F2] border border-[#D8D0BD] inline-block" />
-              <span className="text-[#736455]">Fechado</span>
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <span className="w-3.5 h-3.5 rounded-md bg-emerald-50 border border-emerald-400 inline-block" />
-              <span className="text-[#1D3D3C]">Aberto</span>
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <span className="w-3.5 h-3.5 rounded-md bg-amber-50 border border-amber-400 inline-block" />
-              <span className="text-[#1D3D3C]">&gt;70% Ocupado</span>
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <span className="w-3.5 h-3.5 rounded-md bg-red-50 border border-red-400 inline-block" />
-              <span className="text-[#1D3D3C]">Lotado</span>
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <span className="w-3.5 h-3.5 rounded-md bg-[#1D3D3C] border-2 border-[#C7A03A] inline-block ring-1 ring-[#C7A03A]/40" />
-              <span className="text-[#80611F] font-semibold">Hoje / Selecionado</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ============================================================== */}
-      {/* ZONA 2 — GRID CALENDÁRIO MENSAL INTERATIVO                     */}
-      {/* ============================================================== */}
-      <div data-tutorial="abertura-calendar-grid" className="space-y-3 relative z-10">
-        {/* Dias da Semana (Dom a Sáb) */}
-        <div className="grid grid-cols-7 gap-1 sm:gap-3 text-center text-[10px] sm:text-xs font-bold text-[#80611F] tracking-wider uppercase mb-1">
-          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]/70">Dom</span>
-          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Seg</span>
-          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Ter</span>
-          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Qua</span>
-          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Qui</span>
-          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Sex</span>
-          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Sáb</span>
-        </div>
-
-        {/* Grid de Dias */}
-        <div className="grid grid-cols-7 gap-1 sm:gap-3">
-          {/* Espaços Vazios para o Offset Inicial do Mês */}
-          {[...Array(startDayOffset)].map((_, i) => (
-            <div
-              key={`empty-${i}`}
-              className="h-16 sm:h-32 rounded-xl bg-[#FAF7F2]/40 border border-[#D8D0BD]/40 pointer-events-none"
-            />
-          ))}
-
-          {/* Cards de Dias do Mês */}
-          {[...Array(daysInMonth)].map((_, i) => {
-            const dayNum = i + 1;
-            const padDay = String(dayNum).padStart(2, "0");
-            const padMonth = String(currentYearMonth.month).padStart(2, "0");
-            const dateStr = `${currentYearMonth.year}-${padMonth}-${padDay}`;
-
-            const isOpen = openDaysMap.has(dateStr);
-            const dayObj = openDaysMap.get(dateStr);
-            const isSelected = selectedDates.has(dateStr);
-
-            // Verificação de data atual (Hoje)
-            const isToday = Boolean(todayStr && dateStr === todayStr);
-
-            // Ocupação do Dia
-            const clientCount = appointmentsCountMap.get(dateStr) || 0;
-            const maxClientsForDay = dayObj?.maxClients || 8;
-            const occupationRatio = maxClientsForDay > 0 ? clientCount / maxClientsForDay : 0;
-            const isFull = isOpen && (clientCount >= maxClientsForDay || occupationRatio >= 1);
-            const isHighOccupation = isOpen && !isFull && occupationRatio >= 0.7;
-
-            // Determinar estilo de fundo e borda baseado no estado
-            let statusClasses = "bg-[#FAF7F2] border-[#D8D0BD] text-[#736455] hover:border-[#C7A03A]/60 shadow-xs";
-
-            if (isOpen) {
-              if (isFull) {
-                // Vermelho: Lotado
-                statusClasses = "bg-red-50/90 border-red-300 text-red-950 hover:border-red-500 shadow-xs";
-              } else if (isHighOccupation) {
-                // Âmbar: >70%
-                statusClasses = "bg-amber-50/90 border-amber-300 text-amber-950 hover:border-amber-500 shadow-xs";
-              } else {
-                // Verde: Aberto com horário
-                statusClasses = "bg-emerald-50/90 border-emerald-300 text-emerald-950 hover:border-emerald-500 shadow-xs";
-              }
-            }
-
-            if (isSelected) {
-              statusClasses = "bg-[#1D3D3C] border-[#C7A03A] text-white ring-2 ring-[#C7A03A] shadow-md shadow-[#1D3D3C]/20 scale-[1.02]";
-            }
-
-            if (isToday && !isSelected) {
-              statusClasses += " ring-2 ring-[#C7A03A]/70 border-[#C7A03A]";
-            }
-
-            return (
-              <div
-                key={dateStr}
-                onClick={() => toggleDateSelection(dateStr)}
-                className={`relative h-16 sm:h-32 p-1.5 sm:p-2.5 rounded-xl border text-left cursor-pointer transition-all duration-200 flex flex-col justify-between select-none group ${statusClasses}`}
-              >
-                {/* Topo do Card: Número do Dia + Indicador de Seleção / Menu */}
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`text-xs font-black w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center transition-transform ${
-                      isSelected
-                        ? "bg-[#C7A03A] text-[#1D3D3C] font-black"
-                        : isToday
-                        ? "bg-[#C7A03A]/20 text-[#80611F] border border-[#C7A03A]/60 font-bold"
-                        : isOpen
-                        ? "text-[#1D3D3C] group-hover:text-[#80611F] font-bold"
-                        : "text-[#736455] group-hover:text-[#1D3D3C]"
-                    }`}
-                  >
-                    {dayNum}
-                  </span>
-
-                  {/* Indicador de Seleção Ativa */}
-                  {isSelected ? (
-                    <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-[#C7A03A] text-[#1D3D3C] flex items-center justify-center text-[9px] sm:text-[10px] font-black shadow-xs">
-                      <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
-                    </span>
-                  ) : isOpen ? (
-                    // Menu rápido de Ação para Dia Aberto
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (activeDayMenu?.dateStr === dateStr) {
-                          setActiveDayMenu(null);
-                        } else {
-                          setActiveDayMenu({ dateStr, dayObj: dayObj! });
-                        }
-                      }}
-                      className="w-4 h-4 sm:w-5 sm:h-5 rounded-md hover:bg-[#FCF5EB] flex items-center justify-center text-[#736455] hover:text-[#1D3D3C] transition-colors"
-                      title="Opções do dia"
-                    >
-                      <Sliders className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#C7A03A]" />
-                    </button>
-                  ) : null}
-                </div>
-
-                {/* Conteúdo Central: Horário e Status */}
-                <div className="space-y-0.5 sm:space-y-1">
-                  {isOpen ? (
-                    <>
-                      {/* Mobile: indicador ultra limpo sem quebra de texto */}
-                      <div className="sm:hidden flex items-center justify-between gap-1">
-                        <span
-                          className={`text-[9px] font-extrabold tracking-tight truncate ${
-                            isSelected ? "text-[#D9B85F]" : "text-[#1D3D3C]"
-                          }`}
-                        >
-                          {dayObj?.startTime.slice(0, 2)}h-{dayObj?.endTime.slice(0, 2)}h
-                        </span>
-                        {clientCount > 0 && (
-                          <span
-                            className={`text-[9px] font-black px-1 rounded-full ${
-                              isSelected
-                                ? "bg-white/20 text-white"
-                                : isFull
-                                ? "bg-red-200 text-red-900"
-                                : isHighOccupation
-                                ? "bg-amber-200 text-amber-900"
-                                : "bg-emerald-200 text-emerald-900"
-                            }`}
-                          >
-                            {clientCount}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Desktop/Tablet: horário completo + pausa + contagem */}
-                      <div className={`hidden sm:flex text-[11px] font-bold tracking-tight items-center gap-1 truncate ${isSelected ? "text-white" : "text-[#1D3D3C]"}`}>
-                        <Clock className={`w-3 h-3 shrink-0 ${isSelected ? "text-[#D9B85F]" : "text-[#C7A03A]"}`} />
-                        <span className="truncate">
-                          {dayObj?.startTime.slice(0, 5)} - {dayObj?.endTime.slice(0, 5)}
-                        </span>
-                      </div>
-
-                      {/* Pausa Almoço */}
-                      {dayObj?.breakStart && (
-                        <div className={`text-[10px] hidden sm:flex items-center gap-1 truncate ${isSelected ? "text-[#FCF5EB]/80" : "text-[#736455]"}`}>
-                          <Coffee className={`w-2.5 h-2.5 shrink-0 ${isSelected ? "text-[#D9B85F]" : "text-[#80611F]"}`} />
-                          <span className="truncate">
-                            {dayObj.breakStart.slice(0, 5)}-{dayObj.breakEnd?.slice(0, 5)}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Contagem de Clientes */}
-                      {clientCount > 0 ? (
-                        <div
-                          className={`hidden sm:flex text-[10px] font-extrabold items-center gap-1 ${
-                            isSelected
-                              ? isFull ? "text-red-300" : isHighOccupation ? "text-amber-300" : "text-emerald-300"
-                              : isFull ? "text-red-700" : isHighOccupation ? "text-amber-700" : "text-emerald-700"
-                          }`}
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-                          <span>{clientCount} agend.</span>
-                        </div>
-                      ) : (
-                        <div className={`hidden sm:block text-[10px] font-medium ${isSelected ? "text-[#FCF5EB]/60" : "text-[#736455]"}`}>Livre</div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <div className="sm:hidden flex items-center justify-start">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#D8D0BD]" />
-                      </div>
-                      <div className="hidden sm:flex text-[11px] font-semibold text-[#736455] items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#D8D0BD]" />
-                        <span>Fechado</span>
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                {/* Popover / Menu Rápido para Dia Aberto */}
-                {activeDayMenu?.dateStr === dateStr && (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="absolute top-9 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-2 z-30 w-44 bg-white border border-[#D8D0BD] rounded-2xl shadow-xl p-1.5 space-y-1 text-xs animate-scale-up text-[#1D3D3C]"
-                  >
-                    <div className="px-2 py-1 text-[10px] uppercase font-bold text-[#80611F] border-b border-[#D8D0BD]/60">
-                      Dia {padDay}/{padMonth}
-                    </div>
-                    <button
-                      onClick={() => handleEditSingleDay(activeDayMenu.dayObj)}
-                      className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-[#FAF7F2] text-[#1D3D3C] flex items-center space-x-2 transition-colors"
-                    >
-                      <Edit2 className="w-3.5 h-3.5 text-[#C7A03A]" />
-                      <span>Editar horário</span>
-                    </button>
-                    <button
-                      onClick={() => handleCloseSingleDay(dateStr)}
-                      className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-red-50 text-red-700 flex items-center space-x-2 transition-colors"
-                    >
-                      <XCircle className="w-3.5 h-3.5 text-red-500" />
-                      <span>Fechar este dia</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ============================================================== */}
-      {/* ZONA 3 — PAINEL DE CONFIGURAÇÃO (APARECE QUANDO HÁ SELEÇÃO)    */}
-      {/* ============================================================== */}
-      {selectedDates.size > 0 && (
-        <div data-tutorial="abertura-time-config" className="bg-[#FCF5EB] rounded-2xl border-2 border-[#C7A03A]/60 p-4 sm:p-7 shadow-xl space-y-5 sm:space-y-6 animate-slide-up relative text-[#1D3D3C]">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#D8D0BD]">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#C7A03A]/20 border border-[#C7A03A]/40 flex items-center justify-center text-[#80611F]">
-                <Clock className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-[#1D3D3C] flex items-center gap-2">
-                  <span>{selectedDates.size} dia(s) selecionado(s)</span>
-                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#FAF7F2] text-[#80611F] border border-[#C7A03A]/40 font-semibold">
-                    Configurar Horários
-                  </span>
-                </h3>
-                <p className="text-xs text-[#736455]">
-                  Os horários abaixo serão aplicados a todos os dias marcados no calendário.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={clearSelection}
-                className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#736455] hover:text-[#1D3D3C] text-xs font-semibold border border-[#D8D0BD] transition-colors shadow-xs"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleSaveBatch}
-                disabled={isSubmitting}
-                className="px-5 py-2.5 rounded-xl gold-gradient text-[#1D3D3C] font-extrabold text-xs shadow-md flex items-center space-x-2 transition-all active:scale-95 disabled:opacity-50"
-              >
-                {isSubmitting ? (
-                  <RefreshCw className="w-4 h-4 animate-spin text-[#1D3D3C]" />
-                ) : (
-                  <Check className="w-4 h-4 stroke-[3]" />
-                )}
-                <span>Abrir {selectedDates.size} dia(s) ✅</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Chips de Horários Rápidos */}
-          <div className="space-y-2">
-            <span className="text-xs font-bold text-[#80611F] uppercase tracking-wider block">
-              Horário Rápido (1 clique):
+          {/* Legenda minimalista em pílulas de pontos */}
+          <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-[#736455]">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /> Aberto
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <button
-                type="button"
-                onClick={() => applyQuickTime("manha")}
-                className="p-3 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] text-xs font-semibold flex items-center justify-center space-x-2 transition-all hover:border-[#C7A03A] shadow-xs"
-              >
-                <Sunrise className="w-4 h-4 text-[#C7A03A]" />
-                <span>🌅 Manhã 9h-13h</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => applyQuickTime("tarde")}
-                className="p-3 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] text-xs font-semibold flex items-center justify-center space-x-2 transition-all hover:border-[#C7A03A] shadow-xs"
-              >
-                <Sunset className="w-4 h-4 text-[#80611F]" />
-                <span>☀️ Tarde 13h-19h</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => applyQuickTime("completo")}
-                className="p-3 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] text-xs font-semibold flex items-center justify-center space-x-2 transition-all hover:border-[#C7A03A] shadow-xs"
-              >
-                <Sun className="w-4 h-4 text-amber-500" />
-                <span>🌞 Completo 9h-19h</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => applyQuickTime("estendido")}
-                className="p-3 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] text-xs font-semibold flex items-center justify-center space-x-2 transition-all hover:border-[#C7A03A] shadow-xs"
-              >
-                <Scissors className="w-4 h-4 text-[#80611F]" />
-                <span>✂️ Pico 8h30-20h30</span>
-              </button>
-            </div>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> &gt;70%
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-400" /> Lotado
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E5DEC9]" /> Fechado
+            </span>
           </div>
+        </div>
+      </div>
 
-          {/* Configuração Personalizada */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 p-4 rounded-xl bg-white/80 border border-[#D8D0BD]">
-            {/* Horário de Início */}
-            <div>
-              <label className="text-xs font-bold text-[#1D3D3C] block mb-1.5">
-                Início do Atendimento:
-              </label>
-              <input
-                type="time"
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] font-semibold text-sm outline-none focus:border-[#C7A03A]"
-              />
-            </div>
-
-            {/* Horário de Fim */}
-            <div>
-              <label className="text-xs font-bold text-[#1D3D3C] block mb-1.5">
-                Fim do Atendimento:
-              </label>
-              <input
-                type="time"
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] font-semibold text-sm outline-none focus:border-[#C7A03A]"
-              />
-            </div>
-
-            {/* Capacidade Máxima de Clientes */}
-            <div>
-              <label className="text-xs font-bold text-[#1D3D3C] block mb-1.5">
-                Limite de Clientes/Dia:
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={25}
-                value={maxClients}
-                onChange={(e) => setMaxClients(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] font-semibold text-sm outline-none focus:border-[#C7A03A]"
-              />
-            </div>
-
-            {/* Toggle de Almoço */}
-            <div className="flex flex-col justify-between">
-              <label className="text-xs font-bold text-[#1D3D3C] block mb-1.5">
-                Pausa de Almoço?
-              </label>
-              <div className="flex items-center space-x-2 mt-1">
-                <input
-                  type="checkbox"
-                  id="lunchToggle"
-                  checked={hasLunchBreak}
-                  onChange={(e) => setHasLunchBreak(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#1D3D3C] accent-[#1D3D3C] focus:ring-[#C7A03A] border-[#D8D0BD] cursor-pointer"
-                />
-                <label htmlFor="lunchToggle" className="text-xs font-semibold text-[#1D3D3C] cursor-pointer">
-                  {hasLunchBreak ? "Sim, pausar horário" : "Não, sem pausa"}
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* Horários da Pausa de Almoço (se toggle ativo) */}
-          {hasLunchBreak && (
-            <div className="p-3.5 rounded-xl bg-white/60 border border-[#D8D0BD] flex flex-wrap items-center gap-4 text-xs">
-              <span className="font-bold text-[#80611F] flex items-center gap-1.5">
-                <Coffee className="w-4 h-4 text-[#C7A03A]" />
-                Pausa de Almoço:
+      {/* CORPO SPLIT-VIEW: MATRIZ DE PÍLULAS À ESQUERDA + PAINEL DE TURNOS À DIREITA (DESKTOP) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+        <div
+          data-tutorial="abertura-calendar-grid"
+          className="lg:col-span-7 bg-white/90 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3 sm:p-5 border border-[#D8D0BD] shadow-xs space-y-2.5"
+        >
+          {/* Cabeçalho de Dias da Semana */}
+          <div className="grid grid-cols-7 text-center text-[11px] font-bold text-[#80611F] pb-1.5 border-b border-[#E7DCCE]/60">
+            {["D", "S", "T", "Q", "Q", "S", "S"].map((wd, idx) => (
+              <span key={idx} className={idx === 0 ? "text-stone-400 sm:hidden" : "sm:hidden"}>
+                {wd}
               </span>
-              <div className="flex items-center space-x-2">
-                <span className="text-[#736455]">De:</span>
-                <input
-                  type="time"
-                  value={breakStart}
-                  onChange={(e) => setBreakStart(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] text-xs outline-none focus:border-[#C7A03A]"
-                />
+            ))}
+            {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((wd, idx) => (
+              <span key={wd} className={`hidden sm:inline ${idx === 0 ? "text-stone-400" : ""}`}>
+                {wd}
+              </span>
+            ))}
+          </div>
+
+          {/* Matriz Limpa de Pílulas Coloridas por Status (Zero texto espremido no celular!) */}
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2 pt-1">
+            {[...Array(startDayOffset)].map((_, i) => (
+              <div key={`empty-${i}`} className="h-11 sm:h-20 rounded-xl bg-[#FAF7F2]/40" />
+            ))}
+
+            {[...Array(daysInMonth)].map((_, i) => {
+              const dayNum = i + 1;
+              const padDay = String(dayNum).padStart(2, "0");
+              const padMonth = String(currentYearMonth.month).padStart(2, "0");
+              const dateStr = `${currentYearMonth.year}-${padMonth}-${padDay}`;
+
+              const isOpen = openDaysMap.has(dateStr);
+              const dayObj = openDaysMap.get(dateStr);
+              const isSelected = selectedDates.has(dateStr);
+              const isToday = Boolean(todayStr && dateStr === todayStr);
+
+              const clientCount = appointmentsCountMap.get(dateStr) || 0;
+              const maxClientsForDay = dayObj?.maxClients || 8;
+              const occupationRatio = maxClientsForDay > 0 ? clientCount / maxClientsForDay : 0;
+              const isFull = isOpen && (clientCount >= maxClientsForDay || occupationRatio >= 1);
+              const isHighOccupation = isOpen && !isFull && occupationRatio >= 0.7;
+
+              let pillClasses =
+                "bg-[#FAF7F2] border-[#E7DCCE] text-stone-500 hover:border-[#C7A03A]/50";
+
+              if (isOpen) {
+                if (isFull) {
+                  pillClasses = "bg-rose-100/90 border-rose-300 text-rose-950 font-bold";
+                } else if (isHighOccupation) {
+                  pillClasses = "bg-amber-100/90 border-amber-300 text-amber-950 font-bold";
+                } else {
+                  pillClasses = "bg-emerald-100/85 border-emerald-300 text-emerald-950 font-bold";
+                }
+              }
+
+              if (isSelected) {
+                pillClasses =
+                  "bg-[#1D3D3C] border-[#C7A03A] text-[#D9B85F] ring-2 ring-[#C7A03A] font-extrabold shadow-sm scale-[1.03]";
+              } else if (isToday) {
+                pillClasses += " ring-2 ring-[#C7A03A]/60";
+              }
+
+              return (
+                <button
+                  key={dateStr}
+                  type="button"
+                  onClick={() => toggleDateSelection(dateStr)}
+                  className={`relative h-11 sm:h-20 p-1 sm:p-2 rounded-xl sm:rounded-2xl border transition-all duration-150 flex flex-col items-center sm:items-start justify-center sm:justify-between select-none active:scale-95 ${pillClasses}`}
+                >
+                  <div className="flex items-center justify-center sm:justify-between w-full">
+                    <span className="text-sm sm:text-xs leading-none">{dayNum}</span>
+                    {isSelected && (
+                      <Check className="hidden sm:block w-3.5 h-3.5 text-[#D9B85F] stroke-[3]" />
+                    )}
+                  </div>
+
+                  {/* Mobile: apenas ponto indicador limpo quando há clientes agendadas */}
+                  {isOpen && clientCount > 0 && (
+                    <span
+                      className={`sm:hidden w-1.5 h-1.5 rounded-full mt-1 ${
+                        isSelected ? "bg-[#D9B85F]" : "bg-current opacity-75"
+                      }`}
+                    />
+                  )}
+
+                  {/* Tablet/Desktop (sm+): horário resumido elegante */}
+                  <div className="hidden sm:block w-full text-left">
+                    {isOpen ? (
+                      <>
+                        <div
+                          className={`text-[10px] font-bold truncate ${
+                            isSelected ? "text-white" : "text-[#1D3D3C]"
+                          }`}
+                        >
+                          {dayObj?.startTime.slice(0, 5)}–{dayObj?.endTime.slice(0, 5)}
+                        </div>
+                        <div
+                          className={`text-[9.5px] truncate ${
+                            isSelected ? "text-[#F0EFE3]/80" : "opacity-80"
+                          }`}
+                        >
+                          {clientCount > 0 ? `${clientCount} agend.` : "Livre"}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-[10px] opacity-60">Fechado</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Resumo Rápido quando 1 único dia é tocado (especialmente útil no Mobile!) */}
+          {singleSelectedDayInfo && (
+            <div className="mt-2 p-3 rounded-xl bg-[#FCF9F0] border border-[#C7A03A]/50 flex items-center justify-between gap-2 text-xs">
+              <div className="min-w-0">
+                <span className="font-bold text-[#1D3D3C] block">
+                  Dia {singleSelectedDayInfo.dateStr.split("-").reverse().join("/")}:{" "}
+                  {singleSelectedDayInfo.dayObj ? (
+                    <span className="text-emerald-800">
+                      Aberto ({singleSelectedDayInfo.dayObj.startTime.slice(0, 5)} às{" "}
+                      {singleSelectedDayInfo.dayObj.endTime.slice(0, 5)})
+                    </span>
+                  ) : (
+                    <span className="text-stone-600">Fechado</span>
+                  )}
+                </span>
+                {singleSelectedDayInfo.dayObj?.breakStart && (
+                  <span className="text-[11px] text-[#736455] block">
+                    Pausa: {singleSelectedDayInfo.dayObj.breakStart.slice(0, 5)}–
+                    {singleSelectedDayInfo.dayObj.breakEnd?.slice(0, 5)} •{" "}
+                    {singleSelectedDayInfo.clientCount} agendamento(s)
+                  </span>
+                )}
               </div>
-              <div className="flex items-center space-x-2">
-                <span className="text-[#736455]">Até:</span>
-                <input
-                  type="time"
-                  value={breakEnd}
-                  onChange={(e) => setBreakEnd(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] text-xs outline-none focus:border-[#C7A03A]"
-                />
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileDrawerOpen(true)}
+                className="lg:hidden px-3 py-1.5 rounded-xl bg-[#1D3D3C] text-[#D9B85F] font-bold text-xs shrink-0"
+              >
+                Editar Turno
+              </button>
             </div>
           )}
+        </div>
 
-          {/* Nota Customizada Opcional */}
-          <div>
-            <label className="text-xs font-bold text-[#1D3D3C] block mb-1.5">
-              Nota do dia (opcional para sua referência):
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: Foco em Morena Iluminada / Apoio com assistente Débora"
-              value={customNotes}
-              onChange={(e) => setCustomNotes(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#D8D0BD] text-[#1D3D3C] text-xs outline-none focus:border-[#C7A03A] placeholder-[#736455]/60"
-            />
+        {/* PAINEL LATERAL FIXO NO DESKTOP (lg+) */}
+        <div className="hidden lg:block lg:col-span-5 lg:sticky lg:top-20 bg-[#FCF5EB] rounded-3xl border border-[#C7A03A]/50 p-5 shadow-xs">
+          {selectedDates.size === 0 ? (
+            <div className="py-8 px-3 text-center space-y-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#C7A03A]/15 border border-[#C7A03A]/40 flex items-center justify-center text-[#80611F] mx-auto">
+                <Clock className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-[#1D3D3C]">
+                Toque nos dias para configurar turnos
+              </h3>
+              <p className="text-xs text-[#736455] leading-relaxed">
+                Selecione um ou vários dias no calendário ao lado (ou use <strong>Terça a Sábado</strong>) para liberar horários ou fechar datas.
+              </p>
+
+              {templates.length > 0 && (
+                <div className="pt-3 border-t border-[#D8D0BD]/70 space-y-2">
+                  <span className="text-[11px] font-bold text-[#80611F] uppercase tracking-wider block">
+                    Ou aplique um Modelo no Mês:
+                  </span>
+                  <div className="flex flex-wrap justify-center gap-1.5">
+                    {templates.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => handleApplyTemplate(tpl)}
+                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-xs font-semibold text-[#1D3D3C]"
+                      >
+                        {tpl.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="pb-3 border-b border-[#D8D0BD] flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#80611F] block">
+                    Configuração em Lote
+                  </span>
+                  <h3 className="text-base font-extrabold text-[#1D3D3C]">
+                    {selectedDates.size} dia(s) selecionado(s)
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  className="text-xs font-semibold text-[#736455] hover:text-[#1D3D3C]"
+                >
+                  Limpar
+                </button>
+              </div>
+              {renderShiftConfigForm()}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* BARRA FLUTUANTE INFERIOR NO CELULAR/TABLET (< lg) QUANDO HÁ DIAS SELECIONADOS */}
+      {selectedDates.size > 0 && !isMobileDrawerOpen && (
+        <div className="lg:hidden sticky bottom-20 z-30 bg-[#1D3D3C] text-white p-3 rounded-2xl shadow-xl border border-[#C7A03A]/60 flex items-center justify-between gap-2 animate-fade-in">
+          <div className="min-w-0 pl-1">
+            <span className="text-xs font-extrabold text-[#D9B85F] block">
+              {selectedDates.size} dia(s) marcado(s)
+            </span>
+            <span className="text-[11px] text-[#F0EFE3]/85 block truncate">
+              Turno: {startTime}–{endTime}
+            </span>
           </div>
 
-          {/* Seção de Templates Salvos */}
-          <div className="pt-4 border-t border-[#D8D0BD] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-[#80611F] flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-[#C7A03A]" />
-                <span>Templates Salvos:</span>
-              </span>
-              {templates.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  onClick={() => handleApplyTemplate(tpl)}
-                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#D8D0BD] text-xs font-semibold text-[#1D3D3C] transition-colors shadow-xs"
-                >
-                  {tpl.name}
-                </button>
-              ))}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsMobileDrawerOpen(true)}
+              className="px-3.5 py-2 rounded-xl gold-gradient text-[#1D3D3C] text-xs font-extrabold shadow-xs active:scale-95"
+            >
+              Configurar / Abrir
+            </button>
+            <button
+              type="button"
+              onClick={clearSelection}
+              className="w-8 h-8 rounded-xl bg-white/10 text-white flex items-center justify-center"
+              aria-label="Limpar seleção"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* GAVETA BOTTOM SHEET DE CONFIGURAÇÃO DE TURNO NO MOBILE/TABLET (< lg) */}
+      {isMobileDrawerOpen && selectedDates.size > 0 && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex flex-col justify-end animate-fade-in"
+          onClick={() => setIsMobileDrawerOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#FCF5EB] rounded-t-[28px] border-t border-x border-[#D8D0BD] p-4 pb-8 max-h-[88vh] overflow-y-auto space-y-4 shadow-2xl"
+          >
+            <div className="w-11 h-1.5 bg-[#D8D0BD] rounded-full mx-auto" />
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#D8D0BD]">
+              <div>
+                <span className="text-[10px] uppercase font-bold tracking-wider text-[#80611F] block">
+                  Configurar Disponibilidade
+                </span>
+                <h3 className="text-base font-extrabold text-[#1D3D3C]">
+                  {selectedDates.size} dia(s) selecionado(s)
+                </h3>
+              </div>
               <button
-                onClick={() => setIsNewTemplateModalOpen(true)}
-                className="px-3 py-1.5 rounded-xl bg-[#FAF7F2] hover:bg-white border border-[#C7A03A]/60 text-xs font-semibold text-[#80611F] flex items-center space-x-1 transition-colors shadow-xs"
+                type="button"
+                onClick={() => setIsMobileDrawerOpen(false)}
+                className="w-8 h-8 rounded-full bg-white border border-[#D8D0BD] flex items-center justify-center text-[#736455]"
               >
-                <Plus className="w-3.5 h-3.5 text-[#C7A03A]" />
-                <span>Salvar como Novo</span>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <button
-              onClick={handleSaveBatch}
-              disabled={isSubmitting}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl gold-gradient text-[#1D3D3C] font-extrabold text-xs shadow-md flex items-center justify-center space-x-2 transition-all active:scale-95 disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <RefreshCw className="w-4 h-4 animate-spin text-[#1D3D3C]" />
-              ) : (
-                <Check className="w-4 h-4 stroke-[3]" />
-              )}
-              <span>Abrir {selectedDates.size} dia(s) ✅</span>
-            </button>
+            {renderShiftConfigForm()}
           </div>
         </div>
       )}
@@ -1022,35 +998,33 @@ export function AvailabilityManagerView({
       {/* Modal para Salvar Novo Template */}
       {isNewTemplateModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
-          <div className="bg-white border-t border-x sm:border border-[#D8D0BD] rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-md w-full p-5 pb-8 sm:p-6 space-y-4 shadow-2xl animate-slide-up-sheet text-[#1D3D3C]">
-            {/* Puxador Visual Mobile */}
-            <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto -mt-1 mb-2 sm:hidden shrink-0" />
+          <div className="bg-white border-t border-x sm:border border-[#D8D0BD] rounded-t-[28px] sm:rounded-3xl max-w-md w-full p-5 pb-8 sm:p-6 space-y-4 shadow-2xl text-[#1D3D3C]">
+            <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto -mt-1 mb-2 sm:hidden" />
 
             <div className="flex items-center justify-between pb-3 border-b border-[#D8D0BD]">
               <h4 className="text-base font-bold text-[#1D3D3C] flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#C7A03A]" />
-                <span>Salvar Configuração como Template</span>
+                <span>Salvar Turno como Modelo</span>
               </h4>
               <button
+                type="button"
                 onClick={() => setIsNewTemplateModalOpen(false)}
-                className="w-7 h-7 rounded-full bg-[#FAF7F2] text-[#736455] hover:text-[#1D3D3C] flex items-center justify-center transition-colors"
+                className="w-7 h-7 rounded-full bg-[#FAF7F2] text-[#736455] flex items-center justify-center"
               >
                 ✕
               </button>
             </div>
 
             <p className="text-xs text-[#736455]">
-              Crie um modelo com o horário <strong className="text-[#1D3D3C]">{startTime} às {endTime}</strong>
-              {hasLunchBreak ? ` (pausa ${breakStart}-${breakEnd})` : " (sem pausa)"} para aplicar rapidamente no futuro.
+              Modelo com horário <strong className="text-[#1D3D3C]">{startTime} às {endTime}</strong>
+              {hasLunchBreak ? ` (pausa ${breakStart}–${breakEnd})` : " (sem pausa)"}.
             </p>
 
             <div>
-              <label className="text-xs font-bold text-[#1D3D3C] block mb-1.5">
-                Nome do Template:
-              </label>
+              <label className="text-xs font-bold text-[#1D3D3C] block mb-1.5">Nome do Modelo:</label>
               <input
                 type="text"
-                placeholder="Ex: Turno Especial de Fim de Ano"
+                placeholder="Ex: Semana Padrão Salão"
                 value={newTemplateName}
                 onChange={(e) => setNewTemplateName(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD] text-[#1D3D3C] text-xs outline-none focus:border-[#C7A03A]"
@@ -1059,16 +1033,18 @@ export function AvailabilityManagerView({
 
             <div className="flex justify-end gap-2 pt-2">
               <button
+                type="button"
                 onClick={() => setIsNewTemplateModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-[#FAF7F2] text-xs font-semibold text-[#736455] hover:text-[#1D3D3C] border border-[#D8D0BD] transition-colors"
+                className="px-4 py-2 rounded-xl bg-[#FAF7F2] text-xs font-semibold text-[#736455] border border-[#D8D0BD]"
               >
                 Cancelar
               </button>
               <button
+                type="button"
                 onClick={handleSaveAsTemplate}
-                className="px-5 py-2 rounded-xl gold-gradient text-[#1D3D3C] text-xs font-bold shadow-md active:scale-95"
+                className="px-5 py-2 rounded-xl gold-gradient text-[#1D3D3C] text-xs font-bold shadow-md"
               >
-                Salvar Template
+                Salvar Modelo
               </button>
             </div>
           </div>

@@ -35,6 +35,7 @@ interface LinearTimelineMasterProps {
   onUpdateAppointment?: (apt: Appointment) => void;
   onSelectProposal?: (proposalId: string) => void;
   onOpenNewAppointment?: () => void;
+  displayMode?: "full" | "cockpit-only" | "ruler-only";
 }
 
 export function LinearTimelineMaster({
@@ -43,6 +44,7 @@ export function LinearTimelineMaster({
   onUpdateAppointment,
   onSelectProposal,
   onOpenNewAppointment,
+  displayMode = "full",
 }: LinearTimelineMasterProps) {
   // Obtém o horário real atual em minutos decorridos desde 00:00
   const getNowMinutes = () => {
@@ -286,63 +288,70 @@ export function LinearTimelineMaster({
   // Alias de compatibilidade retroativa para evitar ReferenceError durante hot-reload do Turbopack
   const movingTrackTransform = movingTrackStyle.transform;
 
+  if (displayMode === "cockpit-only" && activeOrImminentAppointments.length === 0) {
+    return null;
+  }
+
   return (
-    <div className="bg-white/80 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 border border-[#D8D0BD] shadow-xs space-y-5 sm:space-y-6 relative overflow-hidden">
+    <div
+      className={
+        displayMode === "cockpit-only"
+          ? "space-y-3 relative"
+          : "bg-white/90 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 border border-[#D8D0BD] shadow-xs space-y-4 relative overflow-hidden"
+      }
+    >
       {/* ============================================================== */}
-      {/* 1. CABEÇALHO DA TORRE DE CONTROLE & PAINEL DE CONTROLE DE HORÁRIOS */}
+      {/* 1. BARRA DE TOPO ENXUTA DA RÉGUA SINCRONIZADA                   */}
       {/* ============================================================== */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#D8D0BD]/70 pb-5">
-        <div>
-          <div className="flex items-center space-x-2 text-[10px] uppercase font-bold tracking-widest text-[#80611F] mb-1">
-            <Zap className="w-3.5 h-3.5 text-[#C7A03A]" />
-            <span>Torre de Controle Operacional • Régua Dinâmica Centralizada</span>
+      {displayMode !== "cockpit-only" && (
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#D8D0BD]/60 pb-3.5">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl brand-green-gradient border border-[#C7A03A]/40 flex items-center justify-center text-[#D9B85F] shrink-0">
+            <Zap className="w-4 h-4" />
           </div>
-
-          <h2 className="text-xl sm:text-2xl font-bold text-[#1D3D3C] flex items-center gap-2 font-sans">
-            <span>Visão Operacional do Dia &amp; Encaixes Sincronizados</span>
-          </h2>
-
-          {/* Grafismo Oficial 1 - Linha Orgânica Dourada */}
-          <div className="relative w-36 sm:w-48 h-2.5 my-1.5 opacity-80 pointer-events-none">
-            <img
-              src="/brand/Grafismos/linha-grafismo-1.png"
-              alt=""
-              className="w-full h-full object-contain object-left"
-            />
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-[#1D3D3C] font-sans leading-tight">
+              Régua Sincronizada de Encaixes
+            </h2>
+            <div className="hidden sm:flex items-center gap-3 text-[11px] text-[#736455] mt-0.5">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#2D1914]" /> Na Cadeira
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-sm bg-amber-200 border border-dashed border-amber-600" /> Pausa Livre
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Concluída
+              </span>
+            </div>
           </div>
-
-          <p className="text-xs text-[#736455] mt-0.5">
-            Ponteiro fixo no centro: a régua desliza continuamente para a esquerda conforme o tempo passa, mantendo procedimentos simultâneos perfeitamente alinhados um acima do outro.
-          </p>
         </div>
 
-        {/* Controles de Momento, Áudio e Cenários */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Botão de Som / Mudo */}
+        {/* Controles Compactos */}
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={handleToggleMute}
-            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center space-x-1.5 transition-all ${
+            className={`p-2 rounded-xl border text-xs font-bold flex items-center space-x-1 transition-all ${
               isMuted
                 ? "bg-stone-100 text-stone-500 border-stone-200"
                 : "bg-amber-50 text-[#AD841D] border-amber-200 hover:bg-amber-100"
             }`}
             title={isMuted ? "Ativar som dos alertas" : "Silenciar alertas sonoros"}
           >
-            {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            <span className="hidden sm:inline">{isMuted ? "Mudo" : "Som Ativo"}</span>
+            {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{isMuted ? "Mudo" : "Som"}</span>
           </button>
 
           <button
             onClick={handleTestSound}
-            className="px-2.5 py-2 text-[11px] font-semibold text-stone-600 hover:text-[#2D1914] bg-[#FAF7F2] hover:bg-stone-100 rounded-xl border border-[#E7DCCE] flex items-center space-x-1"
+            className="p-2 text-[11px] font-semibold text-stone-600 hover:text-[#2D1914] bg-[#FAF7F2] hover:bg-stone-100 rounded-xl border border-[#E7DCCE] flex items-center"
             title="Ouvir toque suave do alarme"
           >
             <BellRing className="w-3.5 h-3.5 text-[#AD841D]" />
-            <span className="hidden md:inline">Testar Toque</span>
           </button>
 
           {/* Ajuste de Zoom da Régua */}
-          <div className="flex items-center space-x-1 p-1 bg-[#FAF7F2] rounded-xl border border-[#E7DCCE]">
+          <div className="flex items-center space-x-0.5 p-0.5 bg-[#FAF7F2] rounded-xl border border-[#E7DCCE]">
             <button
               onClick={() => setPxPerMinute((p) => Math.max(5, p - 1.5))}
               className="p-1.5 text-stone-500 hover:text-stone-800 hover:bg-white rounded-lg transition-all"
@@ -351,7 +360,7 @@ export function LinearTimelineMaster({
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
             <span className="text-[10px] font-mono font-bold text-stone-600 px-1">
-              {pxPerMinute}px/m
+              {pxPerMinute}x
             </span>
             <button
               onClick={() => setPxPerMinute((p) => Math.min(12, p + 1.5))}
@@ -363,40 +372,38 @@ export function LinearTimelineMaster({
           </div>
 
           {/* Relógio do Horário Real & Status */}
-          <div className="p-2 bg-[#FAF7F2] rounded-xl border border-[#E7DCCE] flex items-center space-x-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse ml-1" />
-            <span className="text-xs font-bold text-[#2D1914]">Horário Real:</span>
-            <span className="font-mono text-sm font-extrabold text-rose-700 bg-white px-2.5 py-0.5 rounded-md border border-rose-200 shadow-2xs">
+          <div className="px-2.5 py-1.5 bg-[#FAF7F2] rounded-xl border border-[#E7DCCE] flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+            <span className="font-mono text-xs font-extrabold text-rose-700">
               {formatTimeHHmm(Math.floor(simulatedMinutes))}
             </span>
 
-            {/* Status ou Botão para Voltar ao Horário Real caso a Gleicy arraste a régua */}
             {isManualScrub && Math.abs(simulatedMinutes - getNowMinutes()) > 0.5 ? (
               <button
                 onClick={() => {
                   setIsManualScrub(false);
                   setSimulatedMinutes(getNowMinutes());
                 }}
-                className="p-1 px-2.5 rounded-lg border text-xs font-bold bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100 transition-all flex items-center gap-1.5 shadow-2xs animate-pulse"
+                className="px-2 py-0.5 rounded-lg border text-[10px] font-bold bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100 transition-all flex items-center gap-1"
                 title="Retornar a régua ao horário real de agora"
               >
-                <Clock className="w-3.5 h-3.5 text-rose-600" />
-                <span className="text-[10px]">Voltar ao Agora</span>
+                <Clock className="w-3 h-3 text-rose-600" />
+                <span>Agora</span>
               </button>
             ) : (
-              <div className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Ao Vivo</span>
-              </div>
+              <span className="hidden sm:inline text-[10px] font-bold text-emerald-700">
+                • Ao Vivo
+              </span>
             )}
           </div>
         </div>
       </div>
+      )}
 
       {/* ============================================================== */}
-      {/* 2. ACCORDION COLAPSÁVEL: PROCEDIMENTOS EM ANDAMENTO             */}
-      {/* (Exibido 5 min antes de iniciar até o término do procedimento) */}
+      {/* 2. ACCORDION COLAPSÁVEL: NA CADEIRA AGORA                       */}
       {/* ============================================================== */}
+      {displayMode !== "ruler-only" && (
       <div className="rounded-2xl border border-[#D8D0BD] bg-white overflow-hidden shadow-2xs">
         {/* Barra de Topo do Accordion */}
         <button
@@ -788,19 +795,20 @@ export function LinearTimelineMaster({
           </div>
         )}
       </div>
+      )}
 
       {/* ============================================================== */}
-      {/* 3. BARRA DE NAVEGAÇÃO DA RÉGUA (DESPOLUÍDA)                      */}
+      {/* 3. SCRUBBER COMPACTO + RÉGUA DINÂMICA                           */}
       {/* ============================================================== */}
-      <div className="p-3.5 rounded-2xl bg-[#FDFBF7] border border-[#E7DCCE] flex items-center justify-between gap-4">
-        <div className="flex items-center space-x-2 text-xs font-semibold text-[#5E372C]">
-          <Clock className="w-4 h-4 text-[#C59B27]" />
-          <span className="hidden sm:inline">Navegar pela Régua do Dia:</span>
-        </div>
+      {displayMode !== "cockpit-only" && (
+      <>
+      <div className="px-3 py-2.5 rounded-xl bg-[#FDFBF7] border border-[#E7DCCE] flex items-center justify-between gap-3">
+        <span className="text-[11px] font-semibold text-[#5E372C] hidden sm:inline shrink-0">
+          Inspecionar horário:
+        </span>
 
-        {/* Scrubber Slider Deslizante para Olhar Outros Horários */}
-        <div className="flex items-center space-x-3 flex-1 max-w-xl">
-          <span className="text-[11px] font-mono font-semibold text-stone-500 shrink-0">07:00</span>
+        <div className="flex items-center space-x-2.5 flex-1">
+          <span className="text-[10px] font-mono font-semibold text-stone-500 shrink-0">07h</span>
           <input
             type="range"
             min={7 * 60}
@@ -814,38 +822,8 @@ export function LinearTimelineMaster({
             className="w-full accent-rose-600 cursor-pointer h-1.5 bg-stone-200 rounded-lg"
             title="Arraste para inspecionar horários passados ou futuros na régua"
           />
-          <span className="text-[11px] font-mono font-semibold text-stone-500 shrink-0">20:00</span>
+          <span className="text-[10px] font-mono font-semibold text-stone-500 shrink-0">20h</span>
         </div>
-      </div>
-
-      {/* Legenda Operacional */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-stone-600">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center space-x-1.5">
-            <span className="w-3.5 h-3.5 rounded-md bg-[#2D1914] border border-[#1A0F0C] ring-2 ring-[#C59B27]/40" />
-            <span className="font-bold text-[#2D1914]">Na Cadeira Agora (Foco Total)</span>
-          </div>
-
-          <div className="flex items-center space-x-1.5">
-            <span className="w-3.5 h-3.5 rounded-md bg-amber-100 border-2 border-dashed border-amber-500" />
-            <span className="font-bold text-amber-900">Pausa Química (Livre p/ Encaixe)</span>
-          </div>
-
-          <div className="flex items-center space-x-1.5 opacity-60">
-            <span className="w-3.5 h-3.5 rounded-md bg-stone-200 border border-stone-300" />
-            <span className="font-medium text-stone-600">Próximas Etapas (Desfocadas)</span>
-          </div>
-
-          <div className="flex items-center space-x-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            <span className="text-emerald-800 font-medium">Etapa Concluída</span>
-          </div>
-        </div>
-
-        <span className="text-[11px] text-[#AD841D] font-semibold flex items-center gap-1">
-          <Sparkles className="w-3.5 h-3.5" />
-          Passe o mouse ou toque nas etapas futuras para revelá-las
-        </span>
       </div>
 
       {/* ============================================================== */}
@@ -1179,6 +1157,8 @@ export function LinearTimelineMaster({
           )}
         </div>
       </div>
+      </>
+      )}
 
       {/* Toast Flutuante de Desfazer Avanço de Etapa */}
       {undoState && (

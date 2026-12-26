@@ -257,39 +257,26 @@ export function PreReservationQueue({
       )}
 
       {/* ============================================================== */}
-      {/* CABEÇALHO + BADGES DE STATUS + FILTROS                        */}
+      {/* CABEÇALHO ENXUTO + FILTROS                                    */}
       {/* ============================================================== */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#D8D0BD] relative z-10">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#D8D0BD] relative z-10">
         <div>
-          <div className="flex items-center space-x-2 text-[11px] uppercase font-extrabold tracking-widest text-[#80611F] mb-1.5">
+          <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#1D3D3C] flex items-center gap-2">
             <Bell className="w-4 h-4 text-[#C7A03A]" />
-            <span>Fila de Espera Exclusiva</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#1D3D3C] flex items-center gap-2.5">
-            <span>Pré-Reservas Solicitadas</span>
+            <span>Solicitações de Encaixe &amp; Pré-Reservas</span>
             {pendingCount > 0 && (
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#FCF9F0] text-[#80611F] border border-[#C7A03A]/60 font-bold animate-pulse">
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#FCF9F0] text-[#80611F] border border-[#C7A03A]/60 font-bold">
                 {pendingCount} pendente{pendingCount > 1 ? "s" : ""}
               </span>
             )}
           </h2>
-
-          {/* Grafismo Oficial 1 - Linha Orgânica Dourada */}
-          <div className="relative w-36 sm:w-44 h-2.5 my-1.5 opacity-80 pointer-events-none">
-            <img
-              src="/brand/Grafismos/linha-grafismo-1.png"
-              alt=""
-              className="w-full h-full object-contain object-left"
-            />
-          </div>
-
-          <p className="text-xs text-[#736455] mt-1 max-w-xl">
-            Clientes que solicitaram agendamento em datas ainda fechadas na sua agenda. Ao clicar em &quot;Abrir Dia &amp; Confirmar&quot;, o dia é aberto automaticamente.
+          <p className="text-xs text-[#736455] mt-0.5">
+            Datas fora da agenda aberta solicitadas por clientes.
           </p>
         </div>
 
         {/* Filtros de Status */}
-        <div className="flex flex-wrap items-center gap-1.5 bg-[#FAF7F2] p-1.5 rounded-2xl border border-[#D8D0BD] shadow-xs">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-[#FAF7F2] p-1 rounded-xl border border-[#D8D0BD]">
           <button
             onClick={() => setFilterStatus("all")}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${

@@ -179,7 +179,7 @@ export function LuxuryProposalPDF({
       className={
         isModalView
           ? "w-full flex flex-col items-center"
-          : "min-h-screen py-6 sm:py-10 px-3 sm:px-6 flex flex-col items-center"
+          : "min-h-screen pt-4 sm:pt-10 pb-28 sm:pb-12 px-3 sm:px-6 flex flex-col items-center"
       }
     >
       {/* Barra de Ações Superior (Invisível na impressão) */}
@@ -195,7 +195,7 @@ export function LuxuryProposalPDF({
           )}
           <span className="text-xs uppercase tracking-wider text-[#AD841D] font-semibold flex items-center gap-1">
             <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden xs:inline">Status:</span>{" "}
+            <span className="hidden sm:inline">Status:</span>{" "}
             {isApproved ? (
               <span className="text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 font-bold">
                 Aprovada ✓
@@ -266,14 +266,14 @@ export function LuxuryProposalPDF({
       {/* DOCUMENTO OFICIAL DIAGRAMADO (A4 Elegante) */}
       <div
         id="luxury-proposal-document"
-        className="print-page w-full max-w-4xl bg-white text-[#22201E] shadow-xl rounded-xl sm:rounded-2xl border border-[#E7DCCE]/80 p-4 xs:p-5 sm:p-10 md:p-14 transition-all"
+        className="print-page w-full max-w-4xl bg-white text-[#22201E] shadow-xl rounded-xl sm:rounded-2xl border border-[#E7DCCE]/80 p-4 sm:p-10 md:p-14 transition-all"
       >
         {/* Cabeçalho da Proposta */}
         <div className="text-center pb-6 sm:pb-8 border-b border-[#E7DCCE]/60 relative">
           <p className="text-[10px] sm:text-xs uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#AD841D] font-semibold mb-2">
             E X C L U S I V I D A D E &nbsp;&amp;&nbsp; A L T A &nbsp; P E R F O R M A N C E
           </p>
-          <h1 className="font-editorial text-xl xs:text-2xl sm:text-4xl font-bold tracking-wide text-[#2D1914] uppercase">
+          <h1 className="font-editorial text-xl sm:text-4xl font-bold tracking-wide text-[#2D1914] uppercase">
             {proposal.title}
           </h1>
           <p className="font-editorial italic text-xs sm:text-base text-[#683C30] mt-1">
@@ -1009,7 +1009,7 @@ export function LuxuryProposalPDF({
                     {proposal.schedulingDetails.suggestedDateEnd}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 xs:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
                     <label className="text-[10px] font-bold text-stone-500 block mb-0.5">
                       Data:
@@ -1083,6 +1083,30 @@ export function LuxuryProposalPDF({
           <span>DOCUMENTO EXCLUSIVO</span>
         </div>
       </div>
+
+      {/* Barra Inferior Fixa no Celular para Aprovação Rápida da Cliente */}
+      {!isModalView && !isApproved && (
+        <div className="no-print sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-lg border-t border-[#D8D0BD] px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(29,61,60,0.1)] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#80611F] block">
+              Investimento (Pix)
+            </span>
+            <span className="text-base font-extrabold text-[#1D3D3C] block truncate">
+              {formatBRL(proposal.pixTotal)}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleApprove}
+            disabled={isApproving}
+            className="px-5 py-3 rounded-xl gold-gradient text-[#1D3D3C] text-xs font-extrabold shadow-md flex items-center gap-1.5 shrink-0 active:scale-95 disabled:opacity-50"
+          >
+            <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+            <span>{isApproving ? "Confirmando..." : "Aprovar Proposta"}</span>
+          </button>
+        </div>
+      )}
 
       {/* Modal de Zoom de Fotografia (Galeria Fullscreen) */}
       {activeLightboxPhotos && (

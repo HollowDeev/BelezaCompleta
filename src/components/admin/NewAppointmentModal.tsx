@@ -751,32 +751,33 @@ export function NewAppointmentModal({
             </div>
           </div>
 
-          <div className="pt-3 pb-6 sm:py-4 px-5 sm:px-8 border-t border-[#E7DCCE]/60 flex items-center justify-between gap-3 shrink-0 bg-white">
+          <div className="sticky bottom-0 z-20 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-4 px-5 sm:px-8 border-t border-[#E7DCCE]/80 flex flex-wrap items-center justify-between gap-2.5 shrink-0 bg-white/95 backdrop-blur-md">
             <div>
               {appointmentToEdit && onDelete && (
                 <button
                   type="button"
                   onClick={() => setShowConfirmDelete(true)}
-                  className="px-3.5 py-2 text-xs font-bold text-rose-600 hover:text-white hover:bg-rose-600 border border-rose-200 hover:border-rose-600 rounded-xl transition-all flex items-center gap-1.5 active:scale-95"
+                  className="px-3 py-2 text-xs font-bold text-rose-600 hover:text-white hover:bg-rose-600 border border-rose-200 hover:border-rose-600 rounded-xl transition-all flex items-center gap-1.5 active:scale-95"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Excluir Agendamento</span>
+                  <span className="hidden sm:inline">Excluir Agendamento</span>
+                  <span className="sm:hidden">Excluir</span>
                 </button>
               )}
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 font-semibold text-stone-600 hover:bg-stone-100 rounded-xl transition-colors"
+                className="px-3.5 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-xl transition-colors"
               >
                 Cancelar
               </button>
 
               <button
                 type="submit"
-                className="px-6 py-2.5 font-bold text-white gold-gradient rounded-xl shadow-xs hover:opacity-95 transition-all active:scale-95"
+                className="px-5 sm:px-6 py-2.5 text-xs font-bold text-[#1D3D3C] gold-gradient rounded-xl shadow-xs hover:opacity-95 transition-all active:scale-95"
               >
                 {appointmentToEdit ? "Salvar Alterações" : "Confirmar Agendamento"}
               </button>

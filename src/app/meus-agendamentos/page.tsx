@@ -185,22 +185,22 @@ export default function MeusAgendamentosPage() {
       </header>
 
       {/* Conteúdo Principal */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-        {/* Banner de Boas-vindas */}
-        <div className="text-center space-y-2.5 max-w-xl mx-auto">
-          <span className="text-[11px] uppercase tracking-widest font-bold text-[#80611F] bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
-            Portal Exclusivo da Cliente
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+        {/* Cabeçalho Enxuto */}
+        <div className="text-center space-y-1.5 max-w-xl mx-auto">
+          <span className="text-[10px] uppercase tracking-widest font-bold text-[#80611F] bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+            Portal da Cliente
           </span>
-          <h1 className="font-editorial text-2xl sm:text-4xl font-bold text-[#1D3D3C]">
+          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1D3D3C]">
             Meus Agendamentos &amp; Propostas
           </h1>
-          <p className="text-xs sm:text-sm text-[#736455] leading-relaxed">
-            Consulte suas propostas comerciais personalizadas, horários agendados e detalhes dos seus procedimentos informando seu número de WhatsApp com DDD.
+          <p className="text-xs text-[#736455]">
+            Informe seu WhatsApp com DDD para acompanhar seus horários e propostas.
           </p>
         </div>
 
         {/* Formulário de Identificação por Telefone */}
-        <div className="bg-white/95 rounded-3xl p-6 sm:p-8 border border-[#D8D0BD] shadow-sm max-w-xl mx-auto">
+        <div className="bg-white/95 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-[#D8D0BD] shadow-xs max-w-xl mx-auto">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label

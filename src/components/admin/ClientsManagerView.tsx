@@ -219,27 +219,18 @@ export function ClientsManagerView({
         {/* Pattern de Arcos de Oliva sutil */}
         <div className="absolute inset-0 bg-pattern-arches-olive opacity-[0.03] pointer-events-none" />
 
-        {/* Topo do CRM */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#D8D0BD] pb-5 relative z-10">
+        {/* Topo Enxuto do CRM */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#D8D0BD] pb-4 relative z-10">
           <div>
-            <span className="text-[10px] uppercase tracking-widest text-[#80611F] font-bold block mb-1">
-              CRM &amp; Relacionamento com Clientes • Espaço da Beleza
+            <span className="text-[10px] uppercase tracking-widest text-[#80611F] font-bold block">
+              CRM &amp; Relacionamento
             </span>
             <h2 className="text-xl sm:text-2xl font-extrabold text-[#1D3D3C] flex items-center gap-2">
-              <span>Gestão de Clientes</span>
+              <span>Clientes</span>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF7F2] text-[#1D3D3C] border border-[#D8D0BD]">
-                {totalClientsCount} cadastradas
+                {totalClientsCount}
               </span>
             </h2>
-
-            {/* Grafismo Oficial 1 - Linha Orgânica Dourada */}
-            <div className="relative w-36 sm:w-44 h-2.5 my-1.5 opacity-80 pointer-events-none">
-              <img
-                src="/brand/Grafismos/linha-grafismo-1.png"
-                alt=""
-                className="w-full h-full object-contain object-left"
-              />
-            </div>
           </div>
 
           <button
@@ -247,54 +238,54 @@ export function ClientsManagerView({
               setFormError(null);
               setIsNewClientModalOpen(true);
             }}
-            className="px-4 py-2 text-xs font-bold text-white brand-green-gradient border border-[#C7A03A]/40 hover:border-[#C7A03A] rounded-xl flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
+            className="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 text-xs font-bold text-white brand-green-gradient border border-[#C7A03A]/40 hover:border-[#C7A03A] rounded-xl flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
           >
             <Plus className="w-3.5 h-3.5 text-[#D9B85F]" />
-            <span>Cadastrar Nova Cliente</span>
+            <span>Nova Cliente</span>
           </button>
         </div>
 
-        {/* Cartões de Indicadores Rápidos de Clientes */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 relative z-10">
-          <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#D8D0BD] flex items-center justify-between shadow-xs">
+        {/* Faixa Compacta de Indicadores (1 linha mesmo no celular!) */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-3.5 relative z-10">
+          <div className="p-2.5 sm:p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#D8D0BD] text-center sm:text-left sm:flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-semibold text-[#736455] uppercase tracking-wider block">
-                Base de Clientes
+              <span className="text-[10px] font-semibold text-[#736455] uppercase tracking-wider block truncate">
+                Total
               </span>
-              <span className="font-editorial text-2xl font-bold text-[#1D3D3C]">
+              <span className="font-editorial text-lg sm:text-2xl font-bold text-[#1D3D3C]">
                 {totalClientsCount}
               </span>
             </div>
-            <div className="w-10 h-10 rounded-xl brand-green-gradient text-white flex items-center justify-center border border-[#C7A03A]/30">
-              <Users className="w-5 h-5 text-[#D9B85F]" />
+            <div className="hidden sm:flex w-9 h-9 rounded-xl brand-green-gradient text-white items-center justify-center border border-[#C7A03A]/30">
+              <Users className="w-4 h-4 text-[#D9B85F]" />
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#FCF9F0] border border-[#C7A03A]/60 flex items-center justify-between shadow-xs">
+          <div className="p-2.5 sm:p-3.5 rounded-2xl bg-[#FCF9F0] border border-[#C7A03A]/50 text-center sm:text-left sm:flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-semibold text-[#80611F] uppercase tracking-wider block">
-                Clientes Recorrentes (VIP)
+              <span className="text-[10px] font-semibold text-[#80611F] uppercase tracking-wider block truncate">
+                VIPs
               </span>
-              <span className="font-editorial text-2xl font-bold text-[#80611F]">
+              <span className="font-editorial text-lg sm:text-2xl font-bold text-[#80611F]">
                 {vipClientsCount}
               </span>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-white border border-[#C7A03A]/40 flex items-center justify-center text-[#80611F] shadow-xs">
-              <Sparkles className="w-5 h-5 text-[#C7A03A]" />
+            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-white border border-[#C7A03A]/40 items-center justify-center text-[#80611F]">
+              <Sparkles className="w-4 h-4 text-[#C7A03A]" />
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-rose-50/70 border border-rose-200/80 flex items-center justify-between shadow-xs">
+          <div className="p-2.5 sm:p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200/80 text-center sm:text-left sm:flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-semibold text-rose-900 uppercase tracking-wider block">
-                Oportunidade de Reativação
+              <span className="text-[10px] font-semibold text-rose-900 uppercase tracking-wider block truncate">
+                Reativar
               </span>
-              <span className="font-editorial text-2xl font-bold text-rose-950">
+              <span className="font-editorial text-lg sm:text-2xl font-bold text-rose-950">
                 {needReturnCount}
               </span>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-white border border-rose-200 flex items-center justify-center text-rose-700 shadow-xs">
-              <HeartHandshake className="w-5 h-5" />
+            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-white border border-rose-200 items-center justify-center text-rose-700">
+              <HeartHandshake className="w-4 h-4" />
             </div>
           </div>
         </div>
@@ -395,43 +386,31 @@ export function ClientsManagerView({
                     </span>
                   </div>
 
-                  {/* Informações de Retorno e Histórico */}
-                  <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-white border border-[#D8D0BD] text-center my-3 shadow-xs">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-[#736455] block">
-                        Visitas
-                      </span>
-                      <span className="font-bold text-xs text-[#1D3D3C]">
+                  {/* Resumo Limpo de Retorno e Histórico */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#736455] my-2.5 bg-white px-3 py-2 rounded-xl border border-[#D8D0BD]/70">
+                    <span>
+                      <strong className="text-[#1D3D3C]">
                         {clientAppointments.length || client.totalAppointments || 0}
-                      </span>
-                    </div>
-                    <div className="border-x border-[#D8D0BD]/60">
-                      <span className="text-[10px] uppercase font-bold text-[#736455] block">
-                        Investido
-                      </span>
-                      <span className="font-bold text-xs text-[#80611F]">
+                      </strong>{" "}
+                      visita(s)
+                    </span>
+                    <span>•</span>
+                    <span>
+                      Investido:{" "}
+                      <strong className="text-[#80611F]">
                         {formatBRL(client.totalSpent || 0)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-[#736455] block">
-                        Senha Login
-                      </span>
-                      <span className="text-[11px] font-mono font-semibold text-[#1D3D3C]">
-                        {client.password || "123"}
-                      </span>
-                    </div>
+                      </strong>
+                    </span>
+                    {client.lastServiceTitle && (
+                      <>
+                        <span>•</span>
+                        <span className="truncate max-w-[180px]">{client.lastServiceTitle}</span>
+                      </>
+                    )}
                   </div>
 
-                  {client.lastServiceTitle && (
-                    <p className="text-[11px] text-[#736455] leading-snug">
-                      <strong className="text-[#1D3D3C]">Último serviço:</strong>{" "}
-                      {client.lastServiceTitle}
-                    </p>
-                  )}
-
                   {client.notes && (
-                    <p className="text-[11px] text-[#736455] line-clamp-2 mt-1 italic">
+                    <p className="text-[11px] text-[#736455] line-clamp-1 italic">
                       &quot;{client.notes}&quot;
                     </p>
                   )}

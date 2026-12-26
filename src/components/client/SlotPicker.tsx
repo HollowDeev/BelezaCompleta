@@ -243,16 +243,15 @@ export function SlotPicker({
   const encaixesCount = useMemo(() => dayGridSlots.filter((s) => s.isEncaixe).length, [dayGridSlots]);
   const occupiedCount = useMemo(() => dayGridSlots.filter((s) => s.status === "occupied").length, [dayGridSlots]);
 
-  // Filtra slots por período ou categoria
+  // Filtra apenas horários livres por período (experiência limpa para a cliente final)
   const filteredSlots = useMemo(() => {
-    return dayGridSlots.filter((slot) => {
+    return availableSlots.filter((slot) => {
       const hour = parseInt(slot.time.split(":")[0], 10);
-      if (slotFilter === "encaixes") return slot.isEncaixe;
       if (slotFilter === "manha") return hour < 12;
       if (slotFilter === "tarde") return hour >= 12;
       return true;
     });
-  }, [dayGridSlots, slotFilter]);
+  }, [availableSlots, slotFilter]);
 
   // Alterna conta / logout do cliente
   const handleSwitchAccount = () => {
@@ -754,79 +753,55 @@ export function SlotPicker({
   return (
     <div className="w-full">
       <div className="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-8 border border-[#E7DCCE]">
-        {/* Cabeçalho do Procedimento */}
-        <div className="flex items-start justify-between border-b border-[#E7DCCE]/60 pb-5 mb-6">
+        {/* Cabeçalho Limpo e Acolhedor do Procedimento */}
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#E7DCCE]/60 pb-4 mb-5">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF7F2] border border-[#E7DCCE] text-[10px] font-bold text-[#AD841D] uppercase tracking-wider mb-2">
-              <Sparkles className="w-3 h-3 text-[#C59B27]" />
-              <span>Agendamento Inteligente & Gestão de Pausas</span>
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF7F2] border border-[#E7DCCE] text-[10px] font-bold text-[#AD841D] uppercase tracking-wider">
+                <Sparkles className="w-3 h-3 text-[#C59B27]" />
+                <span>Escolha sua Data &amp; Horário</span>
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF7F2] border border-[#E7DCCE] text-[11px] font-semibold text-[#5E372C]">
+                <Clock className="w-3 h-3 text-[#C59B27]" />
+                <span>
+                  Duração estimada: ~{service.steps.reduce((acc, s) => acc + s.durationMin, 0)} min
+                </span>
+              </span>
             </div>
-            <h2 className="font-editorial text-2xl font-bold text-[#2D1914]">
+            <h2 className="font-editorial text-xl sm:text-2xl font-bold text-[#2D1914]">
               {service.title}
             </h2>
-            <p className="text-xs text-[#5E372C] mt-1 max-w-lg">
-              {service.description || "Procedimento exclusivo com técnica avançada para cabelos saudáveis."}
-            </p>
+            {service.description && (
+              <p className="text-xs text-[#5E372C] mt-1 max-w-lg line-clamp-2">
+                {service.description}
+              </p>
+            )}
 
             {/* Breakdown de múltiplos procedimentos */}
             {service.procedures && service.procedures.length > 1 && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold text-stone-500 uppercase tracking-wider mr-1">
-                  Procedimentos inclusos ({service.procedures.length}):
-                </span>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                 {service.procedures.map((p: AppointmentProcedureItem, idx: number) => (
                   <span
                     key={idx}
                     className="px-2.5 py-0.5 rounded-full bg-[#FAF7F2] border border-[#E7DCCE] text-[11px] font-semibold text-[#2D1914] flex items-center gap-1"
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-[#C59B27]" />
-                    {p.title} ({p.durationMin}m • {formatBRL(p.price)})
+                    {p.title}
                   </span>
                 ))}
               </div>
             )}
           </div>
-          <div className="text-right shrink-0">
+          <div className="flex sm:block items-baseline justify-between pt-2 sm:pt-0 border-t sm:border-t-0 border-[#E7DCCE]/50 sm:text-right shrink-0">
             <span className="text-[11px] text-stone-500 block">Investimento:</span>
-            <span className="font-editorial text-xl font-bold text-[#44271F]">
-              {formatBRL(service.promotionalPrice || service.price)}
-            </span>
-            <span className="text-[10px] text-emerald-700 font-semibold block">
-              5% OFF no PIX
-            </span>
-          </div>
-        </div>
-
-        {/* Resumo das Etapas do Serviço (Ativas vs Pausa Química) */}
-        <div className="mb-6 p-3.5 sm:p-4 rounded-2xl bg-[#FAF7F2] border border-[#E7DCCE]">
-          <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#AD841D] block mb-2">
-            Estrutura Técnica do Procedimento ({service.steps.reduce((acc, s) => acc + s.durationMin, 0)} min total):
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            {service.steps.map((st, i) => (
-              <div
-                key={i}
-                className={`flex items-center gap-1 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-medium border ${
-                  st.type === "active"
-                    ? "bg-[#54352a] text-white border-[#38231c]"
-                    : "bg-amber-100/90 text-amber-950 border-amber-300 font-semibold"
-                }`}
-              >
-                {st.type === "active" ? (
-                  <Clock className="w-3 h-3 text-[#E5C158] shrink-0" />
-                ) : (
-                  <Zap className="w-3 h-3 text-amber-600 shrink-0" />
-                )}
-                <span>
-                  {i + 1}. {st.title} ({st.durationMin}m)
-                </span>
-                {st.type === "pause" && (
-                  <span className="text-[8.5px] bg-amber-200 text-amber-900 px-1 py-0.2 rounded font-bold shrink-0">
-                    Pausa Química
-                  </span>
-                )}
-              </div>
-            ))}
+            <div>
+              <span className="font-editorial text-xl font-bold text-[#44271F]">
+                {formatBRL(service.promotionalPrice || service.price)}
+              </span>
+              <span className="text-[10px] text-emerald-700 font-semibold block">
+                5% OFF no PIX
+              </span>
+            </div>
           </div>
         </div>
 
@@ -1099,306 +1074,154 @@ export function SlotPicker({
               </div>
             </div>
           ) : (
-            /* SELETOR DE HORÁRIOS QUANDO O DIA ESTÁ ABERTO */
+            /* SELETOR LIMPO DE HORÁRIOS DISPONÍVEIS */
             <div>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                 <div>
                   <label className="text-xs font-bold text-[#2D1914] flex items-center gap-1.5">
                     <Clock className="w-4 h-4 text-[#C59B27]" />
-                    <span>Horários da Agenda em {selectedDate}:</span>
+                    <span>Horários Disponíveis ({availableSlotsCount}):</span>
                   </label>
-                  <span className="text-[11px] text-stone-500 block">
-                    {availableSlotsCount} {availableSlotsCount === 1 ? "vaga livre" : "vagas livres"}
-                    {encaixesCount > 0 && ` • ${encaixesCount} via Encaixe Otimizado ⚡`}
-                    {occupiedCount > 0 && ` • ${occupiedCount} ocupadas`}
-                  </span>
                 </div>
 
-                {/* Filtros de Horário */}
-                <div className="flex items-center gap-1 bg-[#FAF7F2] p-1 rounded-xl border border-[#E7DCCE] text-[11px] overflow-x-auto no-scrollbar max-w-full shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setSlotFilter("all")}
-                    className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-all ${
-                      slotFilter === "all"
-                        ? "bg-white text-[#2D1914] shadow-2xs font-bold"
-                        : "text-stone-600 hover:text-stone-900"
-                    }`}
-                  >
-                    Todos ({dayGridSlots.length})
-                  </button>
-                  {encaixesCount > 0 && (
+                {/* Filtros por Período: Todos | Manhã | Tarde */}
+                {availableSlotsCount > 0 && (
+                  <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 bg-[#FAF7F2] p-1 rounded-xl border border-[#E7DCCE] text-[11px]">
                     <button
                       type="button"
-                      onClick={() => setSlotFilter("encaixes")}
-                      className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-all flex items-center gap-1 ${
-                        slotFilter === "encaixes"
-                          ? "bg-amber-100 text-amber-900 shadow-2xs font-bold border border-amber-300"
-                          : "text-amber-800 hover:bg-amber-50"
+                      onClick={() => setSlotFilter("all")}
+                      className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-all ${
+                        slotFilter === "all"
+                          ? "bg-white text-[#2D1914] shadow-2xs font-bold"
+                          : "text-stone-600 hover:text-stone-900 font-medium"
                       }`}
                     >
-                      <Zap className="w-3 h-3 text-amber-600" />
-                      <span>Encaixes ({encaixesCount})</span>
+                      Todos ({availableSlotsCount})
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setSlotFilter("manha")}
-                    className={`px-2 py-1 rounded-lg font-medium whitespace-nowrap transition-all flex items-center gap-0.5 ${
-                      slotFilter === "manha"
-                        ? "bg-white text-[#2D1914] shadow-2xs font-bold"
-                        : "text-stone-600 hover:text-stone-900"
-                    }`}
-                  >
-                    <Sun className="w-3 h-3 text-amber-500" />
-                    <span>Manhã</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSlotFilter("tarde")}
-                    className={`px-2 py-1 rounded-lg font-medium whitespace-nowrap transition-all flex items-center gap-0.5 ${
-                      slotFilter === "tarde"
-                        ? "bg-white text-[#2D1914] shadow-2xs font-bold"
-                        : "text-stone-600 hover:text-stone-900"
-                    }`}
-                  >
-                    <Moon className="w-3 h-3 text-indigo-500" />
-                    <span>Tarde</span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => setSlotFilter("manha")}
+                      className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-all flex items-center justify-center gap-1 ${
+                        slotFilter === "manha"
+                          ? "bg-white text-[#2D1914] shadow-2xs font-bold"
+                          : "text-stone-600 hover:text-stone-900 font-medium"
+                      }`}
+                    >
+                      <Sun className="w-3 h-3 text-amber-500" />
+                      <span>Manhã</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSlotFilter("tarde")}
+                      className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-all flex items-center justify-center gap-1 ${
+                        slotFilter === "tarde"
+                          ? "bg-white text-[#2D1914] shadow-2xs font-bold"
+                          : "text-stone-600 hover:text-stone-900 font-medium"
+                      }`}
+                    >
+                      <Moon className="w-3 h-3 text-indigo-500" />
+                      <span>Tarde</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
-              {/* Legenda visual dos horários */}
-              <div className="flex flex-wrap items-center gap-3 text-[10px] text-stone-500 mb-3 px-1">
-                <div className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-                  <span>Horário Livre</span>
+              {/* Grade Apenas de Horários Livres */}
+              {availableSlotsCount > 0 && filteredSlots.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#E7DCCE] text-center text-xs text-stone-600">
+                  Nenhum horário disponível neste período. Toque em <strong>Todos</strong> para ver os demais horários do dia.
                 </div>
-                <div className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
-                  <span>Encaixe (Início de Pausa Química)</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-stone-300 inline-block" />
-                  <span>Ocupado / Indisponível</span>
-                </div>
-              </div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5 max-h-64 overflow-y-auto p-0.5 scrollbar-thin">
+                  {filteredSlots.map((slot, idx) => {
+                    const isSelected = selectedSlot?.time === slot.time;
 
-              {/* Grade de Horários (Disponíveis e Ocupados) */}
-              <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5 max-h-64 overflow-y-auto p-1 scrollbar-thin">
-                {filteredSlots.map((slot, idx) => {
-                  const isSelected = selectedSlot?.time === slot.time;
-                  const isOccupied = slot.status === "occupied";
-                  const isBreak = slot.status === "break";
-                  const isPast = slot.status === "past";
-                  const isDisabled = !slot.isAvailable;
-
-                  if (isDisabled) {
                     return (
-                      <div
+                      <button
                         key={idx}
-                        title={slot.conflictReason || "Horário indisponível devido a outro agendamento"}
-                        className="p-3 rounded-2xl text-xs border text-center flex flex-col items-center justify-center relative bg-stone-100/70 border-stone-200 text-stone-400 cursor-not-allowed select-none opacity-60"
+                        type="button"
+                        onClick={() =>
+                          setSelectedSlot({
+                            time: slot.time,
+                            endTime: slot.endTime,
+                            isEncaixe: slot.isEncaixe,
+                            encaixeWithAppointmentId: slot.encaixeWithAppointmentId,
+                            encaixeDetails: slot.encaixeDetails,
+                            stepBlocks: slot.stepBlocks!,
+                          })
+                        }
+                        className={`py-3 px-2 rounded-2xl text-xs border text-center transition-all flex flex-col items-center justify-center active:scale-95 ${
+                          isSelected
+                            ? "border-[#C7A03A] bg-[#1D3D3C] text-white ring-2 ring-[#C7A03A]/40 shadow-sm"
+                            : "border-[#E7DCCE] bg-white text-[#2D1914] hover:border-[#C59B27] hover:bg-[#FAF7F2]"
+                        }`}
                       >
-                        <span className="font-bold text-sm text-stone-400 line-through flex items-center justify-center gap-1">
-                          {isBreak ? (
-                            <Clock className="w-3 h-3 text-stone-400" />
-                          ) : (
-                            <Lock className="w-3 h-3 text-stone-400" />
-                          )}
+                        <span className="font-extrabold text-sm sm:text-base">
                           {slot.time}
                         </span>
-                        <span className="text-[10px] text-stone-400 mt-0.5">
-                          {isBreak ? "Intervalo Almoço" : isPast ? "Horário Passado" : "Ocupado"}
+                        <span
+                          className={`text-[10px] mt-0.5 ${
+                            isSelected ? "text-[#D9B85F]" : "text-stone-500"
+                          }`}
+                        >
+                          até {slot.endTime}
                         </span>
-                        <span className="mt-1 px-1.5 py-0.5 rounded text-[8px] bg-stone-200 text-stone-600 font-semibold">
-                          Indisponível
-                        </span>
-                      </div>
+                      </button>
                     );
-                  }
-
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() =>
-                        setSelectedSlot({
-                          time: slot.time,
-                          endTime: slot.endTime,
-                          isEncaixe: slot.isEncaixe,
-                          encaixeWithAppointmentId: slot.encaixeWithAppointmentId,
-                          encaixeDetails: slot.encaixeDetails,
-                          stepBlocks: slot.stepBlocks!,
-                        })
-                      }
-                      className={`p-3 rounded-2xl text-xs font-medium border text-center transition-all flex flex-col items-center justify-center relative ${
-                        isSelected
-                          ? "border-[#C59B27] bg-[#FDF9F0] text-[#2D1914] ring-2 ring-[#C59B27]/40 shadow-sm"
-                          : slot.isEncaixe
-                          ? "border-amber-300 bg-amber-50/60 text-[#2D1914] hover:bg-amber-50 hover:border-amber-400"
-                          : "border-[#E7DCCE] bg-white text-[#44271F] hover:border-[#AD841D]/50 hover:bg-[#FAF7F2]"
-                      }`}
-                    >
-                      <span className="font-extrabold text-sm sm:text-base text-[#2D1914]">
-                        {slot.time}
-                      </span>
-                      <span className="text-[10px] text-stone-500">
-                        término às {slot.endTime}
-                      </span>
-
-                      {/* Selo de Encaixe Otimizado durante Pausa Química */}
-                      {slot.isEncaixe ? (
-                        <span className="mt-1.5 px-2 py-0.5 rounded-full text-[9px] bg-gradient-to-r from-amber-200 to-amber-300 text-amber-950 font-extrabold flex items-center gap-1 border border-amber-400 shadow-2xs">
-                          <Zap className="w-2.5 h-2.5 text-amber-800 fill-amber-700" />
-                          <span>Encaixe (Pausa Química)</span>
-                        </span>
-                      ) : (
-                        <span className="mt-1.5 px-2 py-0.5 rounded-full text-[9px] bg-emerald-50 text-emerald-800 font-semibold flex items-center gap-1 border border-emerald-200">
-                          <Check className="w-2.5 h-2.5 text-emerald-600 stroke-[3]" />
-                          <span>Livre</span>
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                  })}
+                </div>
+              )}
 
               {/* Se o dia estiver aberto mas com 0 vagas livres */}
               {availableSlotsCount === 0 && (
                 <div className="mt-3 p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-center space-y-2 animate-fade-in">
                   <div className="flex items-center justify-center gap-1.5 text-amber-900 font-bold text-xs">
                     <AlertCircle className="w-4 h-4 text-amber-600" />
-                    <span>Todos os horários oficiais deste dia já foram preenchidos</span>
+                    <span>Todos os horários deste dia já foram preenchidos</span>
                   </div>
                   <p className="text-[11px] text-[#5E372C] max-w-md mx-auto leading-relaxed">
-                    Deseja registrar uma solicitação de lista de espera para esta data? Se surgir uma desistência ou novo encaixe na agenda, a Gleicy entrará em contato com você via WhatsApp!
+                    Deseja entrar na lista de espera para esta data? Se surgir uma vaga, a Gleicy avisa você pelo WhatsApp!
                   </p>
                   <button
                     type="button"
                     onClick={handleRequestPreReservation}
                     disabled={isSubmittingPreReservation}
-                    className="px-5 py-2 rounded-xl text-xs font-bold text-white gold-gradient shadow-xs hover:opacity-95 transition-all inline-flex items-center gap-1.5"
+                    className="px-5 py-2.5 rounded-xl text-xs font-bold text-white gold-gradient shadow-xs hover:opacity-95 transition-all inline-flex items-center gap-1.5"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Solicitar Lista de Espera nesta Data</span>
+                    <span>Entrar na Lista de Espera</span>
                   </button>
                 </div>
               )}
             </div>
           )}
 
-          {/* Destaque Explicativo do Horário Selecionado */}
+          {/* Resumo Enxuto do Horário Selecionado (sem jargões internos) */}
           {selectedSlot && (
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-[#FAF7F2] to-[#F5ECE1] border border-[#E7DCCE] text-xs space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[#2D1914] flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  Horário Selecionado: {selectedSlot.time} às {selectedSlot.endTime}
+            <div className="px-4 py-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-emerald-950 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  Horário escolhido: {selectedSlot.time} (término previsto às {selectedSlot.endTime})
                 </span>
-                <span className="text-[11px] font-semibold text-[#AD841D]">
-                  {selectedDate}
-                </span>
-              </div>
-
-              {selectedSlot.isEncaixe && (
-                <div className="p-2.5 rounded-xl bg-amber-100/80 border border-amber-300 text-[11px] text-amber-950 flex items-start gap-2">
-                  <Zap className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold block">
-                      Encaixe Inteligente em Janela de Pausa Química:
-                    </span>
-                    <span>
-                      {selectedSlot.encaixeDetails ||
-                        "A primeira etapa deste procedimento inicia perfeitamente durante a pausa química de outro atendimento, sem nenhuma espera para você!"}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Visualizador das Etapas Projetadas neste Horário */}
-              <div className="pt-2 border-t border-[#E7DCCE]/60">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block mb-1.5">
-                  Cronograma Previsto na Cadeira:
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {selectedSlot.stepBlocks.map((st, i) => (
-                    <div
-                      key={i}
-                      className="p-2 rounded-xl bg-white border border-[#E7DCCE] text-[11px]"
-                    >
-                      <span className="font-bold text-[#2D1914] block">
-                        {st.startTime} - {st.endTime}
-                      </span>
-                      <span className="text-stone-600 block truncate">
-                        {st.stepTitle}
-                      </span>
-                      <span
-                        className={`text-[9px] font-semibold px-1 rounded inline-block mt-0.5 ${
-                          st.type === "active"
-                            ? "bg-stone-100 text-stone-700"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {st.type === "active" ? "Atendimento Direto" : "Pausa Química"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              </span>
+              <span className="text-[11px] font-semibold text-emerald-800 shrink-0">
+                {selectedDate.split("-").reverse().join("/")}
+              </span>
             </div>
           )}
 
-          {/* Autenticação & Identificação da Cliente (apenas quando há slots abertos) */}
+          {/* Identificação Rápida da Cliente (apenas quando há slots abertos) */}
           {isDayOpen && availableSlots.length > 0 && (
             <>
-              <div className="border-t border-[#E7DCCE] pt-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#AD841D] block">
-                      Identificação Segura da Cliente
-                    </span>
-                    <h3 className="text-sm font-bold text-[#2D1914]">
-                      {activeClient
-                        ? "Confirmar com sua Conta"
-                        : authMode === "login"
-                        ? "Já é Cliente? Entre com seu WhatsApp e Senha"
-                        : "Primeiro Agendamento? Cadastre seu Nome, WhatsApp e crie sua Senha"}
-                    </h3>
-                  </div>
-
-                  {!activeClient && (
-                    <div className="flex bg-[#FAF7F2] p-1 rounded-xl border border-[#E7DCCE] text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthMode("register");
-                          setAuthError("");
-                        }}
-                        className={`px-3 py-1 rounded-lg font-medium transition-all ${
-                          authMode === "register"
-                            ? "bg-white text-[#2D1914] font-bold shadow-2xs"
-                            : "text-stone-600"
-                        }`}
-                      >
-                        Novo Cadastro
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthMode("login");
-                          setAuthError("");
-                        }}
-                        className={`px-3 py-1 rounded-lg font-medium transition-all ${
-                          authMode === "login"
-                            ? "bg-white text-[#2D1914] font-bold shadow-2xs"
-                            : "text-stone-600"
-                        }`}
-                      >
-                        Já sou Cliente
-                      </button>
-                    </div>
-                  )}
+              <div className="border-t border-[#E7DCCE] pt-5 space-y-3.5">
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#AD841D] block">
+                    Passo Final
+                  </span>
+                  <h3 className="text-sm font-bold text-[#2D1914]">
+                    {activeClient ? "Confirmar com sua Conta" : "Seus Dados para Confirmação"}
+                  </h3>
                 </div>
 
                 {authError && (
@@ -1477,17 +1300,17 @@ export function SlotPicker({
                 )}
               </div>
 
-              {/* Ações Finais */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-[#E7DCCE]/60">
+              {/* Barra Fixa Inferior no Mobile + Ações Finais */}
+              <div className="sticky bottom-0 z-20 -mx-3.5 sm:mx-0 px-3.5 sm:px-0 py-3 sm:pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-0 bg-white/95 backdrop-blur-md border-t border-[#E7DCCE]/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
                 <button
                   type="button"
                   onClick={onCancel}
-                  className="px-4 py-2.5 text-xs font-semibold text-[#5E372C] hover:bg-[#F3ECE1] rounded-xl transition-colors order-3 sm:order-1 text-center"
+                  className="px-4 py-2 text-xs font-semibold text-[#5E372C] hover:bg-[#F3ECE1] rounded-xl transition-colors order-3 sm:order-1 text-center"
                 >
                   Cancelar
                 </button>
 
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 order-1 sm:order-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 order-1 sm:order-2">
                   <button
                     type="button"
                     onClick={handleRequestUncommittedQuote}
@@ -1495,19 +1318,23 @@ export function SlotPicker({
                     className="px-4 py-2.5 rounded-xl text-xs font-semibold text-[#5E372C] bg-[#FAF7F2] border border-[#E7DCCE] hover:bg-[#F3ECE1] transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-[#C59B27]" />
-                    <span>Solicitar Orçamento sem Bloquear Horário</span>
+                    <span>Apenas Solicitar Orçamento</span>
                   </button>
 
                   <button
                     type="submit"
                     disabled={!selectedSlot || isAuthenticating}
-                    className="px-7 py-3 rounded-xl text-xs font-bold text-white gold-gradient shadow-md hover:opacity-95 flex items-center justify-center space-x-2 transition-all disabled:opacity-50"
+                    className="px-7 py-3 rounded-xl text-xs font-bold text-[#1D3D3C] gold-gradient shadow-md hover:opacity-95 flex items-center justify-center space-x-2 transition-all disabled:opacity-50 active:scale-95"
                   >
                     {isAuthenticating ? (
                       <span>Processando...</span>
                     ) : (
                       <>
-                        <span>Confirmar Agendamento</span>
+                        <span>
+                          {selectedSlot
+                            ? `Confirmar às ${selectedSlot.time}`
+                            : "Escolha um horário acima"}
+                        </span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}
