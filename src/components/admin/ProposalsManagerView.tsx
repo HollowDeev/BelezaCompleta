@@ -104,7 +104,7 @@ export function ProposalsManagerView({
   };
 
   return (
-    <div data-tutorial="proposals-manager" className="bg-white/85 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-[#D8D0BD] shadow-xs space-y-6 relative overflow-hidden">
+    <div data-tutorial="proposals-manager" className="bg-white/85 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-[#D8D0BD] shadow-xs space-y-5 sm:space-y-6 relative overflow-hidden">
       {/* Topo da Gestão de Propostas */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#D8D0BD]/70 pb-5">
         <div>
@@ -126,13 +126,13 @@ export function ProposalsManagerView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
           {/* Botão de Criação de Proposta Manual */}
           {onCreateManualProposal && (
             <button
               data-tutorial="proposals-new-manual-btn"
               onClick={onCreateManualProposal}
-              className="px-4 py-2 bg-[#1D3D3C] hover:bg-[#152e2d] text-white rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm border border-[#C7A03A]/50 shrink-0 cursor-pointer"
+              className="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 bg-[#1D3D3C] hover:bg-[#152e2d] text-white rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm border border-[#C7A03A]/50 shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4 text-[#D9B85F]" />
               <span>+ Nova Proposta Manual</span>
@@ -140,7 +140,7 @@ export function ProposalsManagerView({
           )}
 
           {/* Indicadores Comerciais Rápidos */}
-          <div className="flex items-center gap-3 bg-[#FAF7F2] p-1.5 px-3 rounded-2xl border border-[#D8D0BD]">
+          <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 bg-[#FAF7F2] p-1.5 px-3 rounded-2xl border border-[#D8D0BD] w-full sm:w-auto">
             <div className="text-center px-2">
               <span className="text-[10px] text-[#736455] uppercase font-semibold block">Total</span>
               <span className="text-xs font-bold text-[#1D3D3C]">{totalCount}</span>

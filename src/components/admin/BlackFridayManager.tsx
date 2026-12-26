@@ -1092,18 +1092,20 @@ export function BlackFridayManager({
                             )}
                           </div>
 
-                          <div className="flex items-center justify-center">
+                          <div className="flex items-center justify-center max-w-full">
                             {isStart && isEnd ? (
-                              <span className="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#C7A03A] text-[#1D3D3C] whitespace-nowrap shadow-xs">
-                                Início & Fim
+                              <span className="text-[8.5px] sm:text-[10px] font-bold px-1 sm:px-1.5 py-0.5 rounded-md bg-[#C7A03A] text-[#1D3D3C] truncate max-w-full shadow-xs">
+                                <span className="sm:hidden">Iní/Fim</span>
+                                <span className="hidden sm:inline">Início &amp; Fim</span>
                               </span>
                             ) : isStart ? (
-                              <span className="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#C7A03A] text-[#1D3D3C] whitespace-nowrap shadow-xs">
+                              <span className="text-[8.5px] sm:text-[10px] font-bold px-1 sm:px-1.5 py-0.5 rounded-md bg-[#C7A03A] text-[#1D3D3C] truncate max-w-full shadow-xs">
                                 Início
                               </span>
                             ) : isEnd ? (
-                              <span className="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#C7A03A] text-[#1D3D3C] whitespace-nowrap shadow-xs">
-                                Término
+                              <span className="text-[8.5px] sm:text-[10px] font-bold px-1 sm:px-1.5 py-0.5 rounded-md bg-[#C7A03A] text-[#1D3D3C] truncate max-w-full shadow-xs">
+                                <span className="sm:hidden">Fim</span>
+                                <span className="hidden sm:inline">Término</span>
                               </span>
                             ) : isInRange ? (
                               <span className="text-[9px] font-bold text-[#80611F] hidden sm:inline-block">
@@ -1450,10 +1452,10 @@ export function BlackFridayManager({
                             ) : null}
                           </div>
 
-                          <div className="flex items-center justify-center">
+                          <div className="flex items-center justify-center max-w-full">
                             {isRestricted ? (
-                              <span className="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#C7A03A] text-[#1D3D3C] whitespace-nowrap shadow-xs">
-                                ★ Exclusivo
+                              <span className="text-[9px] sm:text-[10px] font-bold px-1 sm:px-1.5 py-0.5 rounded-md bg-[#C7A03A] text-[#1D3D3C] truncate max-w-full shadow-xs">
+                                ★<span className="hidden sm:inline"> Exclusivo</span>
                               </span>
                             ) : (
                               <span className="text-[9px] text-[#736455] opacity-0 group-hover:opacity-100 transition-opacity hidden sm:inline-block">

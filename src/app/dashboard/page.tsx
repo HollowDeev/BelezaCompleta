@@ -8,6 +8,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { subscribeToSync } from "@/lib/sync/syncBus";
 
 import { Sidebar, AdminTab } from "@/components/layout/Sidebar";
+import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { DayOperationView } from "@/components/admin/DayOperationView";
 import { CalendarMasterView } from "@/components/admin/CalendarMasterView";
 import { TriageReviewQueue } from "@/components/admin/TriageReviewQueue";
@@ -53,6 +54,7 @@ import {
   GraduationCap,
   MessageCircle,
   Trash2,
+  Plus,
 } from "lucide-react";
 import { formatBRL, generateWhatsAppLink } from "@/lib/utils";
 import { getPendingUntriagedBadgeCount } from "@/lib/appointments/badges";
@@ -757,6 +759,33 @@ export default function DashboardPage() {
   const pendingPreReservationsCount = preReservations.filter((p) => p.status === "pending").length;
   const pendingConfirmationsCount = getPendingUntriagedBadgeCount(appointments);
 
+  const TAB_TITLES: Record<AdminTab, string> = {
+    operacao: "Operação do Dia",
+    agenda: "Agenda & Calendário",
+    "abertura-agenda": "Abertura de Agenda",
+    triagens: "Fila de Triagens",
+    propostas: "Propostas",
+    clientes: "Clientes",
+    servicos: "Serviços",
+    "modelos-triagem": "Modelos de Triagem",
+    financeiro: "Financeiro",
+    configuracoes: "Configurações & Bot",
+    saas: "Painel SaaS",
+    "black-friday": "Black Friday",
+  };
+
+  const hasOpenModal = Boolean(
+    isNewAppointmentModalOpen ||
+      activeSubmissionForProposal ||
+      editingProposal ||
+      isCreatingManualProposal ||
+      viewingProposalModal ||
+      isTutorialTourOpen ||
+      isTutorialHelpModalOpen ||
+      isUpdateTutorialOpen ||
+      showDashboardDisconnectModal
+  );
+
   return (
     <div className="min-h-screen bg-[#FCF5EB] text-[#1D3D3C] flex relative overflow-x-hidden">
       {/* Grafismos Oficiais da Marca em Marca d'água no Fundo */}
@@ -775,7 +804,7 @@ export default function DashboardPage() {
         />
       </div>
 
-      {/* Sidebar de Navegação Lateral */}
+      {/* Sidebar de Navegação Lateral (Desktop/Tablet >= md) */}
       <Sidebar
         currentTab={adminTab}
         onSelectTab={handleSelectTab}
@@ -787,8 +816,86 @@ export default function DashboardPage() {
 
       {/* Conteúdo Principal do Painel */}
       <div className="flex-1 flex flex-col min-w-0 relative z-10 w-full">
-        {/* Barra de Topo / Header Principal */}
-        <header className="bg-white/95 backdrop-blur-md border-b border-[#D8D0BD] pl-16 sm:pl-8 pr-3 sm:pr-8 py-2.5 sm:py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-2xs gap-2 relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-gradient-to-r after:from-transparent after:via-[#C7A03A]/40 after:to-transparent">
+        {/* HEADER MOBILE ENXUTO (< md) */}
+        <header className="md:hidden bg-white/95 backdrop-blur-md border-b border-[#D8D0BD] px-3 py-2.5 flex items-center justify-between sticky top-0 z-30 shadow-2xs gap-2 relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-gradient-to-r after:from-transparent after:via-[#C7A03A]/40 after:to-transparent">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="w-8 h-8 rounded-xl bg-[#1D3D3C] border border-[#C7A03A]/40 flex items-center justify-center p-1.5 shrink-0 shadow-xs">
+              <img
+                src="/brand/logo/simbolo-dourado.svg"
+                alt=""
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-bold text-sm text-[#1D3D3C] truncate leading-tight">
+                {TAB_TITLES[adminTab] || "Espaço Gleicy Ronha"}
+              </h1>
+              <span className="text-[10px] text-[#736455] truncate block leading-tight">
+                Espaço Gleicy Ronha
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Pílula discreta do WhatsApp (clicável) */}
+            <button
+              type="button"
+              onClick={() => {
+                setAdminTab("configuracoes");
+                setSettingsInitialSubTab("mensagens");
+              }}
+              className={`h-9 px-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all active:scale-95 ${
+                waState === "open"
+                  ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                  : waState === "connecting"
+                    ? "bg-amber-50 border-amber-300 text-amber-800"
+                    : "bg-[#FAF7F2] border-[#D8D0BD] text-stone-600"
+              }`}
+              title="Status do WhatsApp e Bot"
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  waState === "open"
+                    ? "bg-emerald-500 animate-pulse"
+                    : waState === "connecting"
+                      ? "bg-amber-500 animate-bounce"
+                      : "bg-stone-400"
+                }`}
+              />
+              <span>WA</span>
+            </button>
+
+            {/* Atalho rápido "+" para Novo Agendamento */}
+            <button
+              type="button"
+              onClick={() => {
+                setAppointmentToEdit(null);
+                setNewAppointmentPrefill({ date: selectedDate });
+                setIsNewAppointmentModalOpen(true);
+              }}
+              className="w-9 h-9 rounded-xl gold-gradient text-[#1D3D3C] shadow-xs flex items-center justify-center active:scale-95 transition-transform"
+              title="Novo Agendamento"
+              aria-label="Novo Agendamento"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+            </button>
+
+            {/* Atualizar */}
+            <button
+              type="button"
+              onClick={refreshAll}
+              disabled={isLoadingData}
+              className="w-9 h-9 rounded-xl bg-[#FAF7F2] hover:bg-[#EEE8DD] text-[#736455] border border-[#D8D0BD] flex items-center justify-center transition-all active:scale-95"
+              title="Atualizar dados"
+              aria-label="Atualizar dados"
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoadingData ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+        </header>
+
+        {/* HEADER DESKTOP / TABLET (>= md) */}
+        <header className="hidden md:flex bg-white/95 backdrop-blur-md border-b border-[#D8D0BD] px-8 py-3.5 items-center justify-between sticky top-0 z-30 shadow-2xs gap-2 relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-gradient-to-r after:from-transparent after:via-[#C7A03A]/40 after:to-transparent">
           <div data-tutorial="header-profile" className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-2xl bg-[#1D3D3C] border border-[#C7A03A]/40 flex items-center justify-center p-1.5 shrink-0 shadow-xs">
               <img
@@ -932,8 +1039,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Área de Visualização Dinâmica das Abas */}
-        <main className="flex-1 p-3 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
+        {/* Área de Visualização Dinâmica das Abas (com padding inferior extra no mobile para barra dockada) */}
+        <main className="flex-1 p-3 sm:p-8 pb-24 md:pb-8 max-w-7xl w-full mx-auto space-y-5 sm:space-y-6">
           {isLoadingData && (
             <div className="space-y-4 animate-fade-in">
               <div className="flex items-center justify-between pb-2">
@@ -1476,6 +1583,27 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+      {/* Barra Inferior Mobile com Auto-Hide & Bottom Sheet "Mais" */}
+      <MobileBottomNav
+        currentTab={adminTab}
+        onSelectTab={handleSelectTab}
+        pendingTriageCount={pendingTriageCount}
+        pendingPreReservationsCount={pendingPreReservationsCount}
+        pendingConfirmationsCount={pendingConfirmationsCount}
+        isHiddenByModal={hasOpenModal}
+        role={role}
+        userName={profile?.name || (user?.user_metadata?.name as string) || user?.email || "Gleicy Ronha"}
+        userSpecialty={profile?.specialty || "Espaço da Beleza Gleicy Ronha"}
+        waState={waState}
+        onOpenWhatsAppSettings={() => {
+          setAdminTab("configuracoes");
+          setSettingsInitialSubTab("mensagens");
+        }}
+        onOpenDisconnectModal={() => setShowDashboardDisconnectModal(true)}
+        onOpenUpdateNews={() => setIsUpdateTutorialOpen(true)}
+        onOpenTutorial={() => setIsTutorialHelpModalOpen(true)}
+        onSignOut={() => signOut().then(() => router.push("/login"))}
+      />
     </div>
   );
 }

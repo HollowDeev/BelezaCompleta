@@ -287,7 +287,7 @@ export function LinearTimelineMaster({
   const movingTrackTransform = movingTrackStyle.transform;
 
   return (
-    <div className="bg-white/80 backdrop-blur-md rounded-3xl p-5 sm:p-7 border border-[#D8D0BD] shadow-xs space-y-6 relative overflow-hidden">
+    <div className="bg-white/80 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 border border-[#D8D0BD] shadow-xs space-y-5 sm:space-y-6 relative overflow-hidden">
       {/* ============================================================== */}
       {/* 1. CABEÇALHO DA TORRE DE CONTROLE & PAINEL DE CONTROLE DE HORÁRIOS */}
       {/* ============================================================== */}
@@ -1182,7 +1182,7 @@ export function LinearTimelineMaster({
 
       {/* Toast Flutuante de Desfazer Avanço de Etapa */}
       {undoState && (
-        <div className="fixed bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#2D1914] text-white px-4 py-3 rounded-2xl shadow-2xl border border-[#C59B27]/60 flex items-center justify-between sm:justify-start gap-3 animate-fade-in max-w-md mx-auto sm:mx-0">
+        <div className="fixed bottom-24 md:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#2D1914] text-white px-4 py-3 rounded-2xl shadow-2xl border border-[#C59B27]/60 flex items-center justify-between sm:justify-start gap-3 animate-fade-in max-w-md mx-auto sm:mx-0">
           <span className="text-xs">
             Etapa de <strong>{undoState.clientName}</strong> avançada.
           </span>

@@ -473,7 +473,7 @@ export function AvailabilityManagerView({
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="px-4 text-sm font-bold text-[#1D3D3C] min-w-[140px] text-center">
+              <span className="px-2 sm:px-4 text-xs sm:text-sm font-bold text-[#1D3D3C] min-w-[110px] sm:min-w-[140px] text-center truncate">
                 {monthNames[currentYearMonth.month - 1]} {currentYearMonth.year}
               </span>
               <button
@@ -564,23 +564,23 @@ export function AvailabilityManagerView({
       {/* ============================================================== */}
       <div data-tutorial="abertura-calendar-grid" className="space-y-3 relative z-10">
         {/* Dias da Semana (Dom a Sáb) */}
-        <div className="grid grid-cols-7 gap-2 sm:gap-3 text-center text-xs font-bold text-[#80611F] tracking-wider uppercase mb-1">
-          <span className="p-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]/70">Dom</span>
-          <span className="p-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Seg</span>
-          <span className="p-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Ter</span>
-          <span className="p-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Qua</span>
-          <span className="p-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Qui</span>
-          <span className="p-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Sex</span>
-          <span className="p-2 rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Sáb</span>
+        <div className="grid grid-cols-7 gap-1 sm:gap-3 text-center text-[10px] sm:text-xs font-bold text-[#80611F] tracking-wider uppercase mb-1">
+          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]/70">Dom</span>
+          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Seg</span>
+          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Ter</span>
+          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Qua</span>
+          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Qui</span>
+          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Sex</span>
+          <span className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-[#FAF7F2] border border-[#D8D0BD]/40 text-[#736455]">Sáb</span>
         </div>
 
         {/* Grid de Dias */}
-        <div className="grid grid-cols-7 gap-2 sm:gap-3">
+        <div className="grid grid-cols-7 gap-1 sm:gap-3">
           {/* Espaços Vazios para o Offset Inicial do Mês */}
           {[...Array(startDayOffset)].map((_, i) => (
             <div
               key={`empty-${i}`}
-              className="h-20 xs:h-24 sm:h-32 rounded-xl bg-[#FAF7F2]/40 border border-[#D8D0BD]/40 pointer-events-none"
+              className="h-16 sm:h-32 rounded-xl bg-[#FAF7F2]/40 border border-[#D8D0BD]/40 pointer-events-none"
             />
           ))}
 
@@ -633,7 +633,7 @@ export function AvailabilityManagerView({
               <div
                 key={dateStr}
                 onClick={() => toggleDateSelection(dateStr)}
-                className={`relative h-20 xs:h-24 sm:h-32 p-1.5 sm:p-2.5 rounded-xl border text-left cursor-pointer transition-all duration-200 flex flex-col justify-between select-none group ${statusClasses}`}
+                className={`relative h-16 sm:h-32 p-1.5 sm:p-2.5 rounded-xl border text-left cursor-pointer transition-all duration-200 flex flex-col justify-between select-none group ${statusClasses}`}
               >
                 {/* Topo do Card: Número do Dia + Indicador de Seleção / Menu */}
                 <div className="flex items-center justify-between">
@@ -680,8 +680,35 @@ export function AvailabilityManagerView({
                 <div className="space-y-0.5 sm:space-y-1">
                   {isOpen ? (
                     <>
-                      <div className={`text-[9px] sm:text-[11px] font-bold tracking-tight flex items-center gap-0.5 sm:gap-1 truncate ${isSelected ? "text-white" : "text-[#1D3D3C]"}`}>
-                        <Clock className={`w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 ${isSelected ? "text-[#D9B85F]" : "text-[#C7A03A]"}`} />
+                      {/* Mobile: indicador ultra limpo sem quebra de texto */}
+                      <div className="sm:hidden flex items-center justify-between gap-1">
+                        <span
+                          className={`text-[9px] font-extrabold tracking-tight truncate ${
+                            isSelected ? "text-[#D9B85F]" : "text-[#1D3D3C]"
+                          }`}
+                        >
+                          {dayObj?.startTime.slice(0, 2)}h-{dayObj?.endTime.slice(0, 2)}h
+                        </span>
+                        {clientCount > 0 && (
+                          <span
+                            className={`text-[9px] font-black px-1 rounded-full ${
+                              isSelected
+                                ? "bg-white/20 text-white"
+                                : isFull
+                                ? "bg-red-200 text-red-900"
+                                : isHighOccupation
+                                ? "bg-amber-200 text-amber-900"
+                                : "bg-emerald-200 text-emerald-900"
+                            }`}
+                          >
+                            {clientCount}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Desktop/Tablet: horário completo + pausa + contagem */}
+                      <div className={`hidden sm:flex text-[11px] font-bold tracking-tight items-center gap-1 truncate ${isSelected ? "text-white" : "text-[#1D3D3C]"}`}>
+                        <Clock className={`w-3 h-3 shrink-0 ${isSelected ? "text-[#D9B85F]" : "text-[#C7A03A]"}`} />
                         <span className="truncate">
                           {dayObj?.startTime.slice(0, 5)} - {dayObj?.endTime.slice(0, 5)}
                         </span>
@@ -689,7 +716,7 @@ export function AvailabilityManagerView({
 
                       {/* Pausa Almoço */}
                       {dayObj?.breakStart && (
-                        <div className={`text-[8.5px] sm:text-[10px] hidden xs:flex items-center gap-0.5 sm:gap-1 truncate ${isSelected ? "text-[#FCF5EB]/80" : "text-[#736455]"}`}>
+                        <div className={`text-[10px] hidden sm:flex items-center gap-1 truncate ${isSelected ? "text-[#FCF5EB]/80" : "text-[#736455]"}`}>
                           <Coffee className={`w-2.5 h-2.5 shrink-0 ${isSelected ? "text-[#D9B85F]" : "text-[#80611F]"}`} />
                           <span className="truncate">
                             {dayObj.breakStart.slice(0, 5)}-{dayObj.breakEnd?.slice(0, 5)}
@@ -700,7 +727,7 @@ export function AvailabilityManagerView({
                       {/* Contagem de Clientes */}
                       {clientCount > 0 ? (
                         <div
-                          className={`text-[10px] font-extrabold flex items-center gap-1 ${
+                          className={`hidden sm:flex text-[10px] font-extrabold items-center gap-1 ${
                             isSelected
                               ? isFull ? "text-red-300" : isHighOccupation ? "text-amber-300" : "text-emerald-300"
                               : isFull ? "text-red-700" : isHighOccupation ? "text-amber-700" : "text-emerald-700"
@@ -710,14 +737,19 @@ export function AvailabilityManagerView({
                           <span>{clientCount} agend.</span>
                         </div>
                       ) : (
-                        <div className={`text-[10px] font-medium ${isSelected ? "text-[#FCF5EB]/60" : "text-[#736455]"}`}>Livre</div>
+                        <div className={`hidden sm:block text-[10px] font-medium ${isSelected ? "text-[#FCF5EB]/60" : "text-[#736455]"}`}>Livre</div>
                       )}
                     </>
                   ) : (
-                    <div className="text-[11px] font-semibold text-[#736455] flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#D8D0BD]" />
-                      <span>Fechado</span>
-                    </div>
+                    <>
+                      <div className="sm:hidden flex items-center justify-start">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#D8D0BD]" />
+                      </div>
+                      <div className="hidden sm:flex text-[11px] font-semibold text-[#736455] items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#D8D0BD]" />
+                        <span>Fechado</span>
+                      </div>
+                    </>
                   )}
                 </div>
 
@@ -725,7 +757,7 @@ export function AvailabilityManagerView({
                 {activeDayMenu?.dateStr === dateStr && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute top-10 right-2 z-30 w-44 bg-white border border-[#D8D0BD] rounded-2xl shadow-xl p-1.5 space-y-1 text-xs animate-scale-up text-[#1D3D3C]"
+                    className="absolute top-9 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-2 z-30 w-44 bg-white border border-[#D8D0BD] rounded-2xl shadow-xl p-1.5 space-y-1 text-xs animate-scale-up text-[#1D3D3C]"
                   >
                     <div className="px-2 py-1 text-[10px] uppercase font-bold text-[#80611F] border-b border-[#D8D0BD]/60">
                       Dia {padDay}/{padMonth}
@@ -756,7 +788,7 @@ export function AvailabilityManagerView({
       {/* ZONA 3 — PAINEL DE CONFIGURAÇÃO (APARECE QUANDO HÁ SELEÇÃO)    */}
       {/* ============================================================== */}
       {selectedDates.size > 0 && (
-        <div data-tutorial="abertura-time-config" className="bg-[#FCF5EB] rounded-2xl border-2 border-[#C7A03A]/60 p-5 sm:p-7 shadow-xl space-y-6 animate-slide-up relative text-[#1D3D3C]">
+        <div data-tutorial="abertura-time-config" className="bg-[#FCF5EB] rounded-2xl border-2 border-[#C7A03A]/60 p-4 sm:p-7 shadow-xl space-y-5 sm:space-y-6 animate-slide-up relative text-[#1D3D3C]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#D8D0BD]">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 rounded-2xl bg-[#C7A03A]/20 border border-[#C7A03A]/40 flex items-center justify-center text-[#80611F]">

@@ -12,8 +12,6 @@ import {
   ShieldCheck,
   ChevronLeft,
   ChevronRight,
-  Menu,
-  X,
   Sparkles,
   Sliders,
   Users,
@@ -52,7 +50,6 @@ export function Sidebar({
   role,
 }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   const operationItems = [
     {
@@ -144,7 +141,6 @@ export function Sidebar({
             data-tutorial={`sidebar-${item.id}`}
             onClick={() => {
               onSelectTab(item.id);
-              setIsMobileOpen(false);
             }}
             title={item.label}
             className={`w-full p-2.5 sm:p-3 rounded-2xl text-xs font-semibold flex items-center transition-all ${
@@ -177,32 +173,10 @@ export function Sidebar({
 
   return (
     <>
-      {/* Botão de Menu Flutuante para Mobile */}
-      <div className="md:hidden fixed top-3 left-3 z-50">
-        <button
-          data-tutorial="mobile-menu-toggle"
-          onClick={() => setIsMobileOpen(!isMobileOpen)}
-          className="w-11 h-11 rounded-2xl bg-[#1D3D3C] text-white shadow-lg border border-[#C7A03A]/40 flex items-center justify-center active:scale-95 transition-transform"
-          aria-label={isMobileOpen ? "Fechar Menu" : "Abrir Menu"}
-        >
-          {isMobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
-      </div>
-
-      {/* Overlay para Mobile */}
-      {isMobileOpen && (
-        <div
-          onClick={() => setIsMobileOpen(false)}
-          className="md:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-xs"
-        />
-      )}
-
-      {/* Sidebar Lateral Principal */}
+      {/* Sidebar Lateral Principal (Desktop / Tablet >= md; no mobile usamos MobileBottomNav) */}
       <aside
-        className={`fixed inset-y-0 left-0 h-screen z-50 md:z-30 md:sticky md:top-0 shrink-0 flex flex-col justify-between bg-[#FCF5EB] border-r border-[#D8D0BD] transition-transform duration-300 shadow-2xl md:shadow-xs overflow-hidden ${
+        className={`hidden md:flex sticky top-0 h-screen z-30 shrink-0 flex-col justify-between bg-[#FCF5EB] border-r border-[#D8D0BD] transition-all duration-300 shadow-xs overflow-hidden ${
           isCollapsed ? "md:w-20" : "md:w-64 lg:w-72"
-        } w-72 max-w-[85vw] ${
-          isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
         {/* Marca d'água sutil de pattern no rodapé da Sidebar */}
@@ -268,7 +242,6 @@ export function Sidebar({
             <button
               onClick={() => {
                 onSelectTab("saas");
-                setIsMobileOpen(false);
               }}
               className={`w-full p-2 rounded-xl text-[11px] font-medium text-[#736455] hover:text-[#1D3D3C] hover:bg-[#EEE8DD] flex items-center transition-all ${
                 isCollapsed ? "justify-center" : "justify-center space-x-1.5"

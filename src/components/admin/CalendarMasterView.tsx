@@ -188,7 +188,7 @@ export function CalendarMasterView({
         </div>
 
         {/* Alternador de Vistas: Mês | Semana | Dia | Accordions */}
-        <div className="flex items-center p-1 bg-[#FAF7F2] rounded-2xl border border-[#D8D0BD] text-xs">
+        <div className="grid grid-cols-4 w-full sm:w-auto sm:flex items-center p-1 bg-[#FAF7F2] rounded-2xl border border-[#D8D0BD] text-xs gap-0.5 sm:gap-0">
           <button
             onClick={() => setViewMode("mes")}
             className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition-all ${
@@ -253,7 +253,7 @@ export function CalendarMasterView({
           <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {/* Espaçamento inicial baseado no dia da semana em que o mês começa */}
             {[...Array(startDayOffset)].map((_, i) => (
-              <div key={`empty-${i}`} className="h-24 sm:h-28 rounded-2xl bg-[#FAF7F2]/40 border border-transparent" />
+              <div key={`empty-${i}`} className="h-16 sm:h-28 rounded-xl sm:rounded-2xl bg-[#FAF7F2]/40 border border-transparent" />
             ))}
 
             {/* Dias do Mês */}
@@ -356,8 +356,8 @@ export function CalendarMasterView({
                     key={apt.id}
                     className="p-3 bg-white rounded-xl border border-[#E7DCCE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-mono font-bold text-[#AD841D]">
                           {apt.startTime} - {apt.endTime}
                         </span>
@@ -368,7 +368,7 @@ export function CalendarMasterView({
                           </span>
                         )}
                       </div>
-                      <div className="text-stone-500 text-[11px] flex items-center gap-2">
+                      <div className="text-stone-500 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span>{apt.serviceTitle}</span>
                         <span>•</span>
                         <span className="font-semibold text-emerald-700">{formatBRL(apt.price)}</span>
@@ -538,16 +538,16 @@ export function CalendarMasterView({
 
               return (
                 <div key={slotTime} className="py-3 flex items-center justify-between text-xs">
-                  <div className="w-16 font-mono font-bold text-[#AD841D]">{slotTime}</div>
+                  <div className="w-12 sm:w-16 font-mono font-bold text-[#AD841D] shrink-0">{slotTime}</div>
 
-                  <div className="flex-1 px-4">
+                  <div className="flex-1 pl-2 sm:px-4 min-w-0">
                     {matchedApt ? (
-                      <div className="p-2.5 rounded-xl bg-[#2D1914] text-white flex items-center justify-between">
-                        <div>
-                          <span className="font-bold block">{matchedApt.clientName}</span>
-                          <span className="text-[10px] text-stone-300">{matchedApt.serviceTitle}</span>
+                      <div className="p-2.5 rounded-xl bg-[#2D1914] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-bold block truncate">{matchedApt.clientName}</span>
+                          <span className="text-[10px] text-stone-300 truncate block">{matchedApt.serviceTitle}</span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                           <span className="font-bold text-[#DBAE3B]">{formatBRL(matchedApt.price)}</span>
                           {onEditAppointment && (
                             <button
@@ -584,7 +584,7 @@ export function CalendarMasterView({
       {/* 4. VISÃO EM ACCORDIONS CRONOLÓGICOS (R3.2) */}
       {viewMode === "accordions" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-[#D8D0BD]/60">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#D8D0BD]/60">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-[#1D3D3C]">
                 Agendamentos em Ordem Cronológica
@@ -595,7 +595,7 @@ export function CalendarMasterView({
             </div>
             <button
               onClick={() => onNewAppointment(selectedDate)}
-              className="px-3.5 py-1.5 text-xs font-bold text-white gold-gradient rounded-xl shadow-xs hover:opacity-95 flex items-center space-x-1 shrink-0"
+              className="px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white gold-gradient rounded-xl shadow-xs hover:opacity-95 flex items-center justify-center space-x-1 shrink-0 w-full sm:w-auto"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Novo Agendamento</span>
@@ -667,8 +667,8 @@ export function CalendarMasterView({
                             key={apt.id}
                             className="pt-2.5 first:pt-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                           >
-                            <div className="space-y-0.5">
-                              <div className="flex items-center gap-2">
+                            <div className="space-y-0.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <span className="font-mono font-bold text-[#AD841D]">
                                   {apt.startTime} - {apt.endTime}
                                 </span>
@@ -679,7 +679,7 @@ export function CalendarMasterView({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-stone-500 text-[11px] flex items-center gap-2">
+                              <div className="text-stone-500 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 <span>{apt.serviceTitle}</span>
                                 <span>•</span>
                                 <span className="font-semibold text-emerald-700">{formatBRL(apt.price)}</span>

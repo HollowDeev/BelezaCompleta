@@ -95,7 +95,7 @@ export function TriageFormsManagerView({
   };
 
   return (
-    <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#E7DCCE] shadow-xs space-y-6">
+    <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-[#E7DCCE] shadow-xs space-y-5 sm:space-y-6">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#E7DCCE]/60">
         <div>
@@ -182,7 +182,7 @@ export function TriageFormsManagerView({
                   </div>
 
                   {/* Ações */}
-                  <div className="flex items-center space-x-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       onClick={() => handleDuplicateForm(form)}
                       className="px-3 py-1.5 text-xs font-semibold text-[#5E372C] bg-white border border-[#E7DCCE] hover:bg-[#FAF7F2] rounded-xl flex items-center space-x-1 shadow-2xs transition-all"

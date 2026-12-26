@@ -370,7 +370,7 @@ export function PreReservationQueue({
             return (
               <div
                 key={item.id}
-                className={`p-5 rounded-2xl border transition-all duration-200 flex flex-col justify-between space-y-4 shadow-xs ${
+                className={`p-4 sm:p-5 rounded-2xl border transition-all duration-200 flex flex-col justify-between space-y-4 shadow-xs ${
                   isPending
                     ? "bg-[#FCF5EB] border-2 border-[#C7A03A]/60 hover:border-[#C7A03A]"
                     : isApproved
@@ -483,11 +483,11 @@ export function PreReservationQueue({
 
                 {/* Barra de Ações para a Gleicy */}
                 <div className="pt-3 border-t border-[#D8D0BD] flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {item.triageSubmissionId && (
                       <button
                         onClick={() => onViewTriage && onViewTriage(item.triageSubmissionId!)}
-                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#1D3D3C] text-xs font-semibold flex items-center space-x-1.5 transition-colors border border-[#D8D0BD] shadow-xs"
+                        className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#1D3D3C] text-xs font-semibold flex items-center space-x-1.5 transition-colors border border-[#D8D0BD] shadow-xs"
                         title="Ver formulário de anamnese/triagem preenchido"
                       >
                         <FileText className="w-3.5 h-3.5 text-[#C7A03A]" />
@@ -498,7 +498,7 @@ export function PreReservationQueue({
                     {onBuildProposal && (
                       <button
                         onClick={() => onBuildProposal(item)}
-                        className="px-3 py-1.5 rounded-xl brand-green-gradient text-white text-xs font-bold flex items-center space-x-1.5 transition-colors border border-[#C7A03A]/40 shadow-xs hover:border-[#C7A03A]"
+                        className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-xl brand-green-gradient text-white text-xs font-bold flex items-center space-x-1.5 transition-colors border border-[#C7A03A]/40 shadow-xs hover:border-[#C7A03A]"
                         title="Construir proposta de transformação para este encaixe"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-[#D9B85F]" />

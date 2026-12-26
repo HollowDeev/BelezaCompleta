@@ -194,32 +194,32 @@ export function DayOperationView({
         </div>
 
         {/* Barra de Ações Rápidas */}
-        <div className="relative z-10 mt-5 pt-5 sm:mt-6 sm:pt-6 border-t border-white/15 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex items-center space-x-2">
-            <span className="text-xs text-[#F0EFE3]">Data em exibição:</span>
+        <div className="relative z-10 mt-4 pt-4 sm:mt-6 sm:pt-6 border-t border-white/15 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="flex items-center justify-between sm:justify-start gap-2">
+            <span className="text-xs text-[#F0EFE3] shrink-0">Data em exibição:</span>
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => onDateChange(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-white/20 border border-white/25 text-xs font-semibold text-white outline-none focus:border-[#C7A03A]"
+              className="px-3 py-2 sm:py-1.5 rounded-xl bg-white/20 border border-white/25 text-xs font-semibold text-white outline-none focus:border-[#C7A03A] min-h-[38px]"
             />
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
             <button
               onClick={onOpenNewAppointment}
-              className="px-4 py-2 text-xs font-bold text-[#1D3D3C] gold-gradient hover:opacity-95 rounded-xl shadow-xs transition-all flex items-center space-x-1.5 active:scale-95"
+              className="px-3 sm:px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-bold text-[#1D3D3C] gold-gradient hover:opacity-95 rounded-xl shadow-xs transition-all flex items-center justify-center space-x-1.5 active:scale-95"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Novo Agendamento</span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Novo Agendamento</span>
             </button>
 
             <button
               onClick={() => onOpenQuickProposal()}
-              className="px-4 py-2 text-xs font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl border border-white/20 transition-all flex items-center space-x-1.5"
+              className="px-3 sm:px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl border border-white/20 transition-all flex items-center justify-center space-x-1.5 active:scale-95"
             >
-              <FileText className="w-3.5 h-3.5 text-[#D9B85F]" />
-              <span>Criar Proposta Rápida</span>
+              <FileText className="w-3.5 h-3.5 text-[#D9B85F] shrink-0" />
+              <span className="truncate">Proposta Rápida</span>
             </button>
           </div>
         </div>
@@ -253,16 +253,16 @@ export function DayOperationView({
                 key={apt.id}
                 className="p-3 bg-white rounded-xl border border-[#E7DCCE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs"
               >
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-bold text-[#2D1914]">{apt.clientName}</span>
-                    <span className="text-stone-400">•</span>
+                    <span className="text-stone-400 hidden sm:inline">•</span>
                     <span className="font-mono text-[#AD841D] font-bold">{apt.date} às {apt.startTime}</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
                       Pendente
                     </span>
                   </div>
-                  <div className="text-stone-500 text-[11px] flex items-center gap-2">
+                  <div className="text-stone-500 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span>{apt.serviceTitle}</span>
                     <span>•</span>
                     <span className="font-semibold text-emerald-700">{formatBRL(apt.price)}</span>
@@ -275,7 +275,7 @@ export function DayOperationView({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-center">
+                <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-center justify-end">
                   {onEditAppointment && (
                     <button
                       type="button"

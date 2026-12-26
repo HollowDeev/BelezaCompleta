@@ -170,7 +170,7 @@ export function TriageReviewQueue({
   return (
     <div
       data-tutorial="triage-review-queue"
-      className="bg-white/90 backdrop-blur-md rounded-3xl p-5 sm:p-7 border border-[#D8D0BD] shadow-xs space-y-6 relative overflow-hidden"
+      className="bg-white/90 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 border border-[#D8D0BD] shadow-xs space-y-5 sm:space-y-6 relative overflow-hidden"
     >
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#D8D0BD]/70">
@@ -459,15 +459,15 @@ export function TriageReviewQueue({
 
                       {/* Botão de Montar Proposta / Aprovar Diretamente / Ver Proposta */}
                       {isPending ? (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap w-full sm:w-auto items-center gap-1.5">
                           {onDirectApprove && (
                             <button
                               type="button"
                               data-tutorial="triage-approve-directly-btn"
                               onClick={() => setApprovingSubmission(sub)}
-                              className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs flex items-center space-x-1 transition-all active:scale-95"
+                              className="flex-1 sm:flex-initial px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs flex items-center justify-center space-x-1 transition-all active:scale-95 whitespace-nowrap"
                             >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                               <span>Aprovar Diretamente</span>
                             </button>
                           )}
@@ -475,9 +475,9 @@ export function TriageReviewQueue({
                             type="button"
                             data-tutorial="triage-proposal-btn"
                             onClick={() => setSelectedSubForProposal(sub)}
-                            className="px-3.5 py-1.5 text-xs font-bold text-white gold-gradient rounded-xl shadow-xs hover:opacity-95 flex items-center space-x-1 transition-all active:scale-95"
+                            className="flex-1 sm:flex-initial px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-bold text-white gold-gradient rounded-xl shadow-xs hover:opacity-95 flex items-center justify-center space-x-1 transition-all active:scale-95 whitespace-nowrap"
                           >
-                            <Sparkles className="w-3.5 h-3.5" />
+                            <Sparkles className="w-3.5 h-3.5 shrink-0" />
                             <span>Montar Proposta</span>
                           </button>
                         </div>
@@ -485,7 +485,7 @@ export function TriageReviewQueue({
                         <button
                           type="button"
                           onClick={() => onViewProposal(linkedProposalId)}
-                          className="px-3 py-1.5 text-xs font-semibold text-[#44271F] bg-white border border-[#E7DCCE] hover:bg-[#FAF7F2] rounded-xl flex items-center space-x-1"
+                          className="px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-semibold text-[#44271F] bg-white border border-[#E7DCCE] hover:bg-[#FAF7F2] rounded-xl flex items-center space-x-1"
                         >
                           <ExternalLink className="w-3.5 h-3.5 text-[#AD841D]" />
                           <span>Ver Proposta</span>
@@ -496,7 +496,7 @@ export function TriageReviewQueue({
                       <button
                         type="button"
                         onClick={() => toggleExpand(sub.id)}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-xl border flex items-center gap-1.5 transition-all ${
+                        className={`px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-semibold rounded-xl border flex items-center gap-1.5 transition-all ${
                           isExpanded
                             ? "bg-[#2D1914] text-white border-[#2D1914]"
                             : "bg-white text-stone-700 border-[#E7DCCE] hover:bg-[#FAF7F2]"

@@ -377,7 +377,7 @@ export function SalonSettingsView({
       )}
 
       {/* Topo: Título Editorial e Subtítulo */}
-      <div className="bg-white/85 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-[#D8D0BD] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden">
+      <div className="bg-white/85 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-[#D8D0BD] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden">
         {/* Pattern de Arcos de Oliva sutil */}
         <div className="absolute inset-0 bg-pattern-arches-olive opacity-[0.03] pointer-events-none" />
 
@@ -416,10 +416,10 @@ export function SalonSettingsView({
       </div>
 
       {/* Navegação entre as Abas Internas */}
-      <div className="flex flex-wrap gap-2 p-1.5 bg-[#FAF7F2] rounded-2xl border border-[#D8D0BD] shadow-xs">
+      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap p-1.5 bg-[#FAF7F2] rounded-2xl border border-[#D8D0BD] shadow-xs">
         <button
           onClick={() => setActiveSubTab("contato")}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center space-x-1.5 sm:space-x-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
             activeSubTab === "contato"
               ? "bg-[#1D3D3C] text-[#D9B85F] shadow-xs border border-[#C7A03A]/40"
               : "text-[#736455] hover:text-[#1D3D3C] hover:bg-white/60"
@@ -431,7 +431,7 @@ export function SalonSettingsView({
 
         <button
           onClick={() => setActiveSubTab("meta")}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center space-x-1.5 sm:space-x-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
             activeSubTab === "meta"
               ? "bg-[#1D3D3C] text-[#D9B85F] shadow-xs border border-[#C7A03A]/40"
               : "text-[#736455] hover:text-[#1D3D3C] hover:bg-white/60"
@@ -443,7 +443,7 @@ export function SalonSettingsView({
 
         <button
           onClick={() => setActiveSubTab("mensagens")}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center space-x-1.5 sm:space-x-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
             activeSubTab === "mensagens"
               ? "bg-[#1D3D3C] text-[#D9B85F] shadow-xs border border-[#C7A03A]/40"
               : "text-[#736455] hover:text-[#1D3D3C] hover:bg-white/60"
@@ -455,7 +455,7 @@ export function SalonSettingsView({
 
         <button
           onClick={() => setActiveSubTab("senha")}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center space-x-1.5 sm:space-x-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
             activeSubTab === "senha"
               ? "bg-[#1D3D3C] text-[#D9B85F] shadow-xs border border-[#C7A03A]/40"
               : "text-[#736455] hover:text-[#1D3D3C] hover:bg-white/60"
@@ -467,7 +467,7 @@ export function SalonSettingsView({
 
         <button
           onClick={() => setActiveSubTab("perfil")}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center space-x-1.5 sm:space-x-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
             activeSubTab === "perfil"
               ? "bg-[#1D3D3C] text-[#D9B85F] shadow-xs border border-[#C7A03A]/40"
               : "text-[#736455] hover:text-[#1D3D3C] hover:bg-white/60"

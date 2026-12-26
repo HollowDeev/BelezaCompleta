@@ -215,7 +215,7 @@ export function ClientsManagerView({
     <div className="space-y-6">
       <RevenueRiskRadar clients={clients} appointments={appointments} />
 
-      <div className="bg-white/85 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-[#D8D0BD] shadow-xs space-y-6 relative overflow-hidden">
+      <div className="bg-white/85 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-[#D8D0BD] shadow-xs space-y-5 sm:space-y-6 relative overflow-hidden">
         {/* Pattern de Arcos de Oliva sutil */}
         <div className="absolute inset-0 bg-pattern-arches-olive opacity-[0.03] pointer-events-none" />
 

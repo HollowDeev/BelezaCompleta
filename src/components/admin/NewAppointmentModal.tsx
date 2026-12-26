@@ -506,11 +506,11 @@ export function NewAppointmentModal({
 
               {/* Botões para Adicionar Procedimentos */}
               <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#E7DCCE]/60">
-                <div className="flex-1 min-w-[200px] flex items-center gap-1.5">
+                <div className="flex-1 min-w-[200px] max-w-full flex items-center gap-1.5">
                   <select
                     value={selectedCatalogServiceId}
                     onChange={(e) => setSelectedCatalogServiceId(e.target.value)}
-                    className="flex-1 p-2 rounded-xl border border-[#E7DCCE] bg-white text-xs font-medium text-[#2D1914] outline-none"
+                    className="flex-1 min-w-0 p-2 rounded-xl border border-[#E7DCCE] bg-white text-xs font-medium text-[#2D1914] outline-none"
                   >
                     <option value="">-- Adicionar do Catálogo --</option>
                     {services.map((s) => (
