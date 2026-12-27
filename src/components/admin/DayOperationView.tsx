@@ -243,24 +243,15 @@ export function DayOperationView({
             </div>
           </div>
 
-          {/* Ações Primárias Rápidas */}
-          <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+          {/* Ação Primária Rápida */}
+          <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={onOpenNewAppointment}
-              className="px-3.5 py-2 min-h-[40px] text-xs font-bold text-[#1D3D3C] gold-gradient hover:opacity-95 rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 active:scale-95"
+              className="w-full sm:w-auto px-4 py-2.5 sm:py-2 min-h-[40px] text-xs font-bold text-[#1D3D3C] gold-gradient hover:opacity-95 rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 active:scale-95"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Novo Agendamento</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenQuickProposal()}
-              className="px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl border border-white/20 transition-all flex items-center justify-center gap-1.5 active:scale-95"
-            >
-              <FileText className="w-3.5 h-3.5 text-[#D9B85F] shrink-0" />
-              <span className="truncate">Proposta Rápida</span>
+              <span>Novo Agendamento</span>
             </button>
           </div>
         </div>

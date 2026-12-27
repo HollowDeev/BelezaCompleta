@@ -164,12 +164,6 @@ export function MobileBottomNav({
       icon: DollarSign,
     },
     {
-      id: "black-friday",
-      label: "Black Friday",
-      desc: "Campanhas e descontos",
-      icon: Sparkles,
-    },
-    {
       id: "servicos",
       label: "Serviços",
       desc: "Catálogo e etapas",
