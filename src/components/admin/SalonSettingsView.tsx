@@ -1141,7 +1141,7 @@ export function SalonSettingsView({
 
       {/* Modal de Confirmação: Remover Sincronização do WhatsApp */}
       {showRemoveSyncConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border border-[#D8D0BD] shadow-2xl animate-scale-up">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">

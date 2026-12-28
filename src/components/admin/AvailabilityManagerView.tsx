@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { SupabaseDataService } from "@/lib/supabase/api";
 import { AvailableDay, AvailabilityTemplate, DayAvailabilityConfig } from "@/types/availability";
 import { Appointment } from "@/types/appointment";
+import { isActiveAppointment } from "@/lib/utils";
 import {
   ChevronLeft,
   ChevronRight,
@@ -152,13 +153,10 @@ export function AvailabilityManagerView({
 
   const appointmentsCountMap = useMemo(() => {
     const map = new Map<string, number>();
+    const seenIds = new Set<string>();
     appointments.forEach((a) => {
-      if (
-        a.status !== "cancelled" &&
-        a.status !== "pending_proposal" &&
-        a.status !== "uncommitted_quote" &&
-        !a.isUncommittedQuote
-      ) {
+      if (isActiveAppointment(a) && !seenIds.has(a.id)) {
+        seenIds.add(a.id);
         map.set(a.date, (map.get(a.date) || 0) + 1);
       }
     });
@@ -964,7 +962,7 @@ export function AvailabilityManagerView({
       {/* GAVETA BOTTOM SHEET DE CONFIGURAÇÃO DE TURNO NO MOBILE/TABLET (< lg) */}
       {isMobileDrawerOpen && selectedDates.size > 0 && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex flex-col justify-end animate-fade-in"
+          className="lg:hidden fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex flex-col justify-end animate-fade-in"
           onClick={() => setIsMobileDrawerOpen(false)}
         >
           <div
@@ -997,7 +995,7 @@ export function AvailabilityManagerView({
 
       {/* Modal para Salvar Novo Template */}
       {isNewTemplateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
+        <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
           <div className="bg-white border-t border-x sm:border border-[#D8D0BD] rounded-t-[28px] sm:rounded-3xl max-w-md w-full p-5 pb-8 sm:p-6 space-y-4 shadow-2xl text-[#1D3D3C]">
             <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto -mt-1 mb-2 sm:hidden" />
 

@@ -2,7 +2,7 @@ import { ServiceItem, ServiceStep } from "@/types/service";
 import { Appointment, ScheduledStepBlock } from "@/types/appointment";
 import { ProposalTechnicalStep } from "@/types/proposal";
 import { BlackFridayCampaign, BlackFridayCampaignRow } from "@/types/blackFriday";
-import { formatTimeHHmm, parseHHmmToMinutes } from "@/lib/utils";
+import { formatTimeHHmm, parseHHmmToMinutes, isActiveAppointment } from "@/lib/utils";
 import { getBrazilDateParts } from "@/lib/whatsapp/textNormalization";
 
 export interface AvailableSlot {
@@ -43,10 +43,7 @@ export function buildDayTimeline(
     (a) =>
       a.date === date &&
       (professionalId === "all" || a.professionalId === professionalId) &&
-      a.status !== "cancelled" &&
-      a.status !== "pending_proposal" &&
-      !a.isUncommittedQuote &&
-      a.status !== "uncommitted_quote"
+      isActiveAppointment(a)
   );
 
   const blocks: DayTimelineBlock[] = [];
@@ -547,10 +544,7 @@ export function validateProposalScheduleFeasibility({
   const relevantAppointments = existingAppointments.filter(
     (a) =>
       a.date === date &&
-      a.status !== "cancelled" &&
-      a.status !== "pending_proposal" &&
-      !a.isUncommittedQuote &&
-      a.status !== "uncommitted_quote" &&
+      isActiveAppointment(a) &&
       (!ignoreAppointmentId || a.id !== ignoreAppointmentId) &&
       (!ignoreTriageSubmissionId || a.triageSubmissionId !== ignoreTriageSubmissionId)
   );

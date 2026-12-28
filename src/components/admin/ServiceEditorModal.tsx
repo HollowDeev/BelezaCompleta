@@ -353,7 +353,7 @@ export function ServiceEditorModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden touch-manipulation overscroll-contain"
+      className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden touch-manipulation overscroll-contain"
     >
       <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-3xl w-full shadow-2xl border-t border-x sm:border border-[#E7DCCE] animate-slide-up-sheet text-[#2D1914] h-[92dvh] sm:h-auto max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden">
         {/* Puxador Visual Mobile (Bottom Sheet Handle) */}

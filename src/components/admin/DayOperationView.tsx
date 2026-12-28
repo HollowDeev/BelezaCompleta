@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { Appointment } from "@/types/appointment";
 import { TriageSubmission } from "@/types/triage";
 import { ServiceItem } from "@/types/service";
-import { formatBRL, generateWhatsAppLink, parseHHmmToMinutes } from "@/lib/utils";
+import { formatBRL, generateWhatsAppLink, parseHHmmToMinutes, isActiveAppointment, toLocalDateIso, addDaysToIso } from "@/lib/utils";
 import { isValidBrazilianPhone } from "@/lib/phone";
 import { LinearTimelineMaster } from "@/components/admin/LinearTimelineMaster";
 import confetti from "canvas-confetti";
@@ -61,14 +61,7 @@ export function DayOperationView({
   // Filtra e ordena agendamentos reais do dia selecionado
   const todayAppointments = useMemo(() => {
     return appointments
-      .filter(
-        (a) =>
-          a.date === selectedDate &&
-          a.status !== "cancelled" &&
-          a.status !== "pending_proposal" &&
-          a.status !== "uncommitted_quote" &&
-          !a.isUncommittedQuote
-      )
+      .filter((a) => a.date === selectedDate && isActiveAppointment(a))
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   }, [appointments, selectedDate]);
 
@@ -109,12 +102,10 @@ export function DayOperationView({
     }
   }, [targetPercent]);
 
-  // Projeção próximos 14 dias
+  // Projeção próximos 14 dias (em horário local, sem deslocamento UTC)
   const future14DaysRevenue = useMemo(() => {
-    const todayStr = new Date().toISOString().split("T")[0];
-    const limitDate = new Date();
-    limitDate.setDate(limitDate.getDate() + 14);
-    const limitStr = limitDate.toISOString().split("T")[0];
+    const todayStr = toLocalDateIso();
+    const limitStr = addDaysToIso(todayStr, 14);
 
     return appointments
       .filter((a) => {

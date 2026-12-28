@@ -224,7 +224,7 @@ export function RevenueRiskRadar({ clients, appointments }: RevenueRiskRadarProp
 
       {/* Modal de Disparo / Envio em Lote */}
       {showBatchModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden">
+        <div className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden">
           <div className="bg-[#1A0F0C] rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-2xl w-full max-h-[92vh] sm:max-h-[85vh] flex flex-col shadow-2xl border-t border-x sm:border border-amber-500/40 overflow-hidden text-white animate-slide-up-sheet">
             {/* Puxador Visual Mobile */}
             <div className="w-12 h-1.5 bg-amber-700/60 rounded-full mx-auto my-2.5 sm:hidden shrink-0" />

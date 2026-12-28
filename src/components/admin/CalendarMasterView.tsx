@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { Appointment } from "@/types/appointment";
-import { formatBRL, generateWhatsAppLink } from "@/lib/utils";
+import { formatBRL, generateWhatsAppLink, isActiveAppointment } from "@/lib/utils";
 import { isValidBrazilianPhone } from "@/lib/phone";
 import { groupAppointmentsChronologically } from "@/lib/appointments/accordions";
 import {
@@ -69,28 +69,17 @@ export function CalendarMasterView({
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   }, []);
 
-  // Agendamentos válidos (exclui cancelados, pendentes de proposta e orçamentos sem compromisso)
+  // Agendamentos válidos (exclui cancelados, recusados, pendentes de proposta e orçamentos sem compromisso)
   const validAppointments = useMemo(() => {
-    return appointments.filter(
-      (a) =>
-        a.status !== "cancelled" &&
-        a.status !== "pending_proposal" &&
-        a.status !== "uncommitted_quote" &&
-        !a.isUncommittedQuote
-    );
+    return appointments.filter((a) => isActiveAppointment(a));
   }, [appointments]);
 
-  // Mapa rápido por data para performance e clareza
+  // Mapa rápido por data (deduplica apenas por id para preservar reservas múltiplas da mesma cliente)
   const appointmentsByDate = useMemo(() => {
     const map: Record<string, Appointment[]> = {};
     for (const apt of validAppointments) {
       if (!map[apt.date]) map[apt.date] = [];
-      const exists = map[apt.date].some(
-        (t) =>
-          t.id === apt.id ||
-          (t.startTime === apt.startTime &&
-            t.clientName.trim().toLowerCase() === apt.clientName.trim().toLowerCase())
-      );
+      const exists = map[apt.date].some((t) => t.id === apt.id);
       if (!exists) {
         map[apt.date].push(apt);
       }

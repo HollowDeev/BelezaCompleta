@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Appointment, ScheduledStepBlock } from "@/types/appointment";
-import { formatBRL, formatTimeHHmm, parseHHmmToMinutes } from "@/lib/utils";
+import { formatBRL, formatTimeHHmm, parseHHmmToMinutes, isActiveAppointment } from "@/lib/utils";
 import { soundManager } from "@/lib/sound/chime";
 import {
   Clock,
@@ -84,12 +84,7 @@ export function LinearTimelineMaster({
 
   // Agendamentos filtrados para o dia selecionado (apenas agendamentos reais/confirmados)
   const dayAppointments = appointments.filter(
-    (a) =>
-      a.date === selectedDate &&
-      a.status !== "cancelled" &&
-      a.status !== "pending_proposal" &&
-      a.status !== "uncommitted_quote" &&
-      !a.isUncommittedQuote
+    (a) => a.date === selectedDate && isActiveAppointment(a)
   );
 
   // Filtra agendamentos elegíveis: ativos agora OU que iniciam em até 5 minutos

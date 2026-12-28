@@ -735,7 +735,7 @@ export function TriageReviewQueue({
 
       {/* Modal de Confirmação de Exclusão de Triagem */}
       {deletingSubmissionId && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
+        <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
           <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-sm w-full p-5 pb-8 sm:p-6 shadow-2xl border-t border-x sm:border border-rose-200 animate-slide-up-sheet text-center">
             <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto -mt-1 mb-3 sm:hidden shrink-0" />
             <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
@@ -829,7 +829,7 @@ function DirectApproveModal({ submission, services, onConfirm, onClose }: Direct
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
+    <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
       <div className="bg-white rounded-t-[28px] sm:rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-[#E7DCCE] animate-slide-up-sheet space-y-4">
         <div className="flex items-center justify-between border-b border-[#E7DCCE]/60 pb-3">
           <div>

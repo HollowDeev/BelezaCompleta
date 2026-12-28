@@ -16,7 +16,7 @@ import { BlackFridayCampaign, BlackFridayCampaignRow } from "@/types/blackFriday
 import { SalonStore } from "@/lib/storage/localStore";
 import { SupabaseDataService } from "@/lib/supabase/api";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
-import { formatBRL, parseHHmmToMinutes } from "@/lib/utils";
+import { formatBRL, parseHHmmToMinutes, toLocalDateIso, addDaysToIso } from "@/lib/utils";
 import {
   Calendar,
   Clock,
@@ -155,8 +155,8 @@ export function SlotPicker({
       setDaysList(local);
     }
 
-    const todayStr = new Date().toISOString().split("T")[0];
-    const futureDate = new Date(Date.now() + 60 * 86400000).toISOString().split("T")[0];
+    const todayStr = toLocalDateIso();
+    const futureDate = addDaysToIso(todayStr, 60);
 
     SupabaseDataService.getAvailableDays(
       service.professionalId || "user-gleicy-ronha",
@@ -401,7 +401,7 @@ export function SlotPicker({
   const handleRequestUncommittedQuote = async () => {
     setAuthError("");
 
-    const targetDate = selectedDate || new Date().toISOString().split("T")[0];
+    const targetDate = selectedDate || toLocalDateIso();
     const restriction = validateServiceDateRestriction(service, targetDate, activeCampaign);
     if (!restriction.isAllowed && restriction.isRestrictedDate) {
       setAuthError(restriction.reason || "Orçamento bloqueado: esta data possui agenda exclusiva para procedimentos da Black Friday.");
@@ -431,7 +431,7 @@ export function SlotPicker({
           phone: clientPhone.trim(),
           password: clientPassword?.trim() || "123456",
           createdAt: new Date().toISOString(),
-          lastVisitAt: `${selectedDate || new Date().toISOString().split("T")[0]}T09:00:00Z`,
+          lastVisitAt: `${selectedDate || toLocalDateIso()}T09:00:00Z`,
           lastServiceTitle: service.title,
         };
 
@@ -441,7 +441,7 @@ export function SlotPicker({
         setActiveClient(savedClient);
       }
 
-      const finalDate = selectedDate || new Date().toISOString().split("T")[0];
+      const finalDate = selectedDate || toLocalDateIso();
       const finalTime = selectedSlot?.time || "09:00";
       const finalEndTime = selectedSlot?.endTime || "10:30";
 

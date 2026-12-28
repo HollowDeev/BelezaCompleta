@@ -12,7 +12,7 @@ import {
   DaySlotItem,
 } from "@/lib/scheduling/engine";
 import { AvailableDay, PreferredPeriod } from "@/types/availability";
-import { parseHHmmToMinutes } from "@/lib/utils";
+import { parseHHmmToMinutes, toLocalDateIso, addDaysToIso } from "@/lib/utils";
 import { SalonStore } from "@/lib/storage/localStore";
 import { SupabaseDataService } from "@/lib/supabase/api";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
@@ -162,8 +162,8 @@ export function GamifiedTriage({
       setDaysList(local);
     }
 
-    const todayStr = new Date().toISOString().split("T")[0];
-    const futureDate = new Date(Date.now() + 60 * 86400000).toISOString().split("T")[0];
+    const todayStr = toLocalDateIso();
+    const futureDate = addDaysToIso(todayStr, 60);
 
     SupabaseDataService.getAvailableDays(
       service.professionalId || "user-gleicy-ronha",

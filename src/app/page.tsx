@@ -8,6 +8,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { SalonStore } from "@/lib/storage/localStore";
 import { formatBrazilianPhoneInput, isPlaceholderBrazilianPhone, normalizeBrazilianPhone, phonesMatch } from "@/lib/phone";
 import { broadcastSync } from "@/lib/sync/syncBus";
+import { toLocalDateIso, addDaysToIso } from "@/lib/utils";
 
 // Componentes da Nova Identidade Visual Oficial
 import { ClientNavbar } from "@/components/client/ClientNavbar";
@@ -117,10 +118,8 @@ export default function ClientHomePage() {
     async function loadData() {
       setIsLoading(true);
       try {
-        const todayStr = new Date().toISOString().split("T")[0];
-        const nextMonth = new Date();
-        nextMonth.setDate(nextMonth.getDate() + 45);
-        const nextMonthStr = nextMonth.toISOString().split("T")[0];
+        const todayStr = toLocalDateIso();
+        const nextMonthStr = addDaysToIso(todayStr, 45);
 
         const org = await SupabaseDataService.getOrganization();
         const busySlotsPromise = isSupabaseConfigured
@@ -330,7 +329,7 @@ export default function ClientHomePage() {
         clientName: savedSub.clientName,
         clientPhone: savedSub.clientPhone,
         clientEmail: savedSub.clientEmail,
-        requestedDate: savedSub.preferredDate || new Date().toISOString().split("T")[0],
+        requestedDate: savedSub.preferredDate || toLocalDateIso(),
         preferredPeriod,
         preferredTime: validStartTime,
         triageSubmissionId: savedSub.id,

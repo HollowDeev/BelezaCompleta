@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/supabase/authContext";
 import { SupabaseDataService } from "@/lib/supabase/api";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { subscribeToSync } from "@/lib/sync/syncBus";
+import { toLocalDateIso, addDaysToIso } from "@/lib/utils";
 
 import { Sidebar, AdminTab } from "@/components/layout/Sidebar";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
@@ -252,25 +253,13 @@ export default function DashboardPage() {
       setIsNewAppointmentModalOpen(true);
     },
     onGoToToday: () => {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, "0");
-      const d = String(now.getDate()).padStart(2, "0");
-      setSelectedDate(`${y}-${m}-${d}`);
+      setSelectedDate(toLocalDateIso());
     },
     onPrevDay: () => {
-      setSelectedDate((prev) => {
-        const d = new Date(prev + "T00:00:00");
-        d.setDate(d.getDate() - 1);
-        return d.toISOString().split("T")[0];
-      });
+      setSelectedDate((prev) => addDaysToIso(prev, -1));
     },
     onNextDay: () => {
-      setSelectedDate((prev) => {
-        const d = new Date(prev + "T00:00:00");
-        d.setDate(d.getDate() + 1);
-        return d.toISOString().split("T")[0];
-      });
+      setSelectedDate((prev) => addDaysToIso(prev, 1));
     },
   });
 

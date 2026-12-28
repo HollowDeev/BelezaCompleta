@@ -535,7 +535,7 @@ export function PreReservationQueue({
 
       {/* Modal de Confirmação de Recusa */}
       {decliningItem && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
+        <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
           <div className="bg-white border-t border-x sm:border border-[#D8D0BD] rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-md w-full p-5 pb-8 sm:p-6 space-y-4 shadow-2xl animate-slide-up-sheet text-[#1D3D3C]">
             {/* Puxador Visual Mobile */}
             <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto -mt-1 mb-2 sm:hidden shrink-0" />

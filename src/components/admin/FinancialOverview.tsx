@@ -36,7 +36,9 @@ export function FinancialOverview({
 
   // Cálculos consolidados
   const completedOrConfirmed = appointments.filter(
-    (a) => a.status === "confirmed" || a.status === "completed" || a.status === "proposal_sent"
+    (a) =>
+      !a.isUncommittedQuote &&
+      (a.status === "confirmed" || a.status === "completed" || a.status === "proposal_sent")
   );
 
   const totalGrossRevenue = completedOrConfirmed.reduce((sum, a) => sum + a.price, 0);

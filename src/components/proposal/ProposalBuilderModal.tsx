@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { TriageSubmission } from "@/types/triage";
 import {
   LuxuryProposal,
@@ -11,7 +11,7 @@ import {
 import { ServiceItem } from "@/types/service";
 import { PreReservation, AvailableDay } from "@/types/availability";
 import { Appointment } from "@/types/appointment";
-import { formatBRL } from "@/lib/utils";
+import { formatBRL, toLocalDateIso } from "@/lib/utils";
 import { PhotoGalleryLightbox, GalleryPhoto } from "@/components/common/PhotoGalleryLightbox";
 import { SalonStore } from "@/lib/storage/localStore";
 import {
@@ -146,7 +146,7 @@ export function ProposalBuilderModal({
     return (
       preReservation?.requestedDate ||
       submission?.preferredDate ||
-      new Date().toISOString().split("T")[0]
+      toLocalDateIso()
     );
   }, [preReservation, submission?.preferredDate]);
 
@@ -915,8 +915,14 @@ export function ProposalBuilderModal({
     setDesiredResults(desiredResults.filter((_, i) => i !== index));
   };
 
-  // Salvar Proposta Completa
+  const isSavingRef = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Salvar Proposta Completa (com trava contra duplo clique / envios duplicados)
   const handleSave = (openWhatsApp: boolean = false) => {
+    if (isSavingRef.current) return;
+    isSavingRef.current = true;
+    setIsSaving(true);
     const schedulingDetails: ProposalSchedulingDetails = {
       status: isEncaixe
         ? schedulingDecision === "accept"
@@ -1051,11 +1057,15 @@ export function ProposalBuilderModal({
     }
 
     onSave(proposal, openWhatsApp);
+    setTimeout(() => {
+      isSavingRef.current = false;
+      setIsSaving(false);
+    }, 1500);
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 overflow-hidden">
-      <div className="bg-[#FAF7F2] rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-4xl w-full max-h-[94vh] sm:max-h-[92vh] flex flex-col shadow-2xl border-t border-x sm:border border-[#E7DCCE] overflow-hidden animate-slide-up-sheet">
+    <div className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 overflow-hidden">
+      <div className="bg-[#FAF7F2] rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-4xl w-full max-h-[92dvh] sm:max-h-[92vh] flex flex-col shadow-2xl border-t border-x sm:border border-[#E7DCCE] overflow-hidden animate-slide-up-sheet">
         {/* Puxador Visual Mobile (Bottom Sheet Handle) */}
         <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto my-2 sm:hidden shrink-0" />
 
@@ -2594,21 +2604,23 @@ export function ProposalBuilderModal({
 
             <button
               type="button"
+              disabled={isSaving}
               onClick={() => handleSave(false)}
-              className="px-3.5 sm:px-5 py-2.5 text-xs font-bold text-white gold-gradient rounded-xl shadow-md hover:opacity-95 flex items-center space-x-1.5 transition-all"
+              className="px-3.5 sm:px-5 py-2.5 text-xs font-bold text-white gold-gradient rounded-xl shadow-md hover:opacity-95 disabled:opacity-60 disabled:cursor-not-allowed flex items-center space-x-1.5 transition-all"
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>Salvar</span>
+              <span>{isSaving ? "Salvando..." : "Salvar"}</span>
             </button>
 
             <button
               type="button"
+              disabled={isSaving}
               onClick={() => handleSave(true)}
-              className="px-3.5 sm:px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md flex items-center space-x-1.5 transition-all active:scale-95 cursor-pointer"
+              className="px-3.5 sm:px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl shadow-md flex items-center space-x-1.5 transition-all active:scale-95 cursor-pointer"
               title="Salvar a proposta e abrir o WhatsApp com mensagem e link direto para a cliente"
             >
               <MessageCircle className="w-3.5 h-3.5 fill-white shrink-0" />
-              <span>Salvar &amp; Enviar no WhatsApp</span>
+              <span>{isSaving ? "Salvando..." : "Salvar & Enviar no WhatsApp"}</span>
             </button>
           </div>
         </div>
