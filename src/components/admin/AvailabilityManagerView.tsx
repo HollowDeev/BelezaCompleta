@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { SupabaseDataService } from "@/lib/supabase/api";
 import { AvailableDay, AvailabilityTemplate, DayAvailabilityConfig } from "@/types/availability";
 import { Appointment } from "@/types/appointment";
@@ -30,6 +31,7 @@ interface AvailabilityManagerViewProps {
   dataService?: typeof SupabaseDataService;
   appointments?: Appointment[];
   onOpenPreReservations?: () => void;
+  onDrawerVisibilityChange?: (isOpen: boolean) => void;
 }
 
 export function AvailabilityManagerView({
@@ -37,6 +39,7 @@ export function AvailabilityManagerView({
   professionalId,
   dataService = SupabaseDataService,
   appointments = [],
+  onDrawerVisibilityChange,
 }: AvailabilityManagerViewProps) {
   const [currentYearMonth, setCurrentYearMonth] = useState(() => {
     const now = new Date();
@@ -59,6 +62,24 @@ export function AvailabilityManagerView({
 
   const [selectedDates, setSelectedDates] = useState<Set<string>>(new Set());
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+
+  // Sincroniza estado do drawer com a página (oculta barra inferior mobile) e trava scroll de fundo no iOS
+  const isSheetVisible = isMobileDrawerOpen && selectedDates.size > 0;
+  useEffect(() => {
+    onDrawerVisibilityChange?.(isSheetVisible);
+    if (!isSheetVisible || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isSheetVisible, onDrawerVisibilityChange]);
+
+  useEffect(() => {
+    return () => {
+      onDrawerVisibilityChange?.(false);
+    };
+  }, [onDrawerVisibilityChange]);
 
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("19:00");
@@ -393,8 +414,8 @@ export function AvailabilityManagerView({
     }
   };
 
-  // Formulário reutilizável de Configuração de Turno (usado no Split-View Desktop e na Gaveta Mobile)
-  const renderShiftConfigForm = () => (
+  // Campos do formulário de turno (corpo rolável no mobile)
+  const renderShiftConfigFields = () => (
     <div data-tutorial="abertura-time-config" className="space-y-4 text-[#1D3D3C]">
       {/* Chips de Turnos Rápidos */}
       <div className="space-y-1.5">
@@ -547,43 +568,45 @@ export function AvailabilityManagerView({
           <span>Salvar Modelo</span>
         </button>
       </div>
+    </div>
+  );
 
-      {/* Botões de Ação Primária */}
-      <div className="pt-2 border-t border-[#D8D0BD] flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={handleSaveBatch}
-          disabled={isSubmitting || selectedDates.size === 0}
-          className="w-full py-3 rounded-xl gold-gradient text-[#1D3D3C] font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
-        >
-          {isSubmitting ? (
-            <RefreshCw className="w-4 h-4 animate-spin" />
-          ) : (
-            <Check className="w-4 h-4 stroke-[3]" />
-          )}
-          <span>Liberar {selectedDates.size} dia(s) na Agenda</span>
-        </button>
+  // Botões de ação (inline no desktop e fixos no rodapé da gaveta mobile acima da safe-area)
+  const renderShiftActionButtons = () => (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        onClick={handleSaveBatch}
+        disabled={isSubmitting || selectedDates.size === 0}
+        className="w-full py-3 rounded-xl gold-gradient text-[#1D3D3C] font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+      >
+        {isSubmitting ? (
+          <RefreshCw className="w-4 h-4 animate-spin" />
+        ) : (
+          <Check className="w-4 h-4 stroke-[3]" />
+        )}
+        <span>Liberar {selectedDates.size} dia(s) na Agenda</span>
+      </button>
 
-        <div className="flex items-center gap-2">
-          {anySelectedIsOpen && (
-            <button
-              type="button"
-              onClick={handleCloseSelectedDays}
-              disabled={isSubmitting}
-              className="flex-1 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <XCircle className="w-3.5 h-3.5" />
-              <span>Fechar Dia(s)</span>
-            </button>
-          )}
+      <div className="flex items-center gap-2">
+        {anySelectedIsOpen && (
           <button
             type="button"
-            onClick={clearSelection}
-            className="flex-1 py-2 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#736455] border border-[#D8D0BD] text-xs font-semibold"
+            onClick={handleCloseSelectedDays}
+            disabled={isSubmitting}
+            className="flex-1 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
           >
-            Limpar Seleção
+            <XCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>Fechar Dia(s)</span>
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          onClick={clearSelection}
+          className="flex-1 py-2.5 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#736455] border border-[#D8D0BD] text-xs font-semibold"
+        >
+          Limpar Seleção
+        </button>
       </div>
     </div>
   );
@@ -857,13 +880,26 @@ export function AvailabilityManagerView({
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setIsMobileDrawerOpen(true)}
-                className="lg:hidden px-3 py-1.5 rounded-xl bg-[#1D3D3C] text-[#D9B85F] font-bold text-xs shrink-0"
-              >
-                Editar Turno
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                {singleSelectedDayInfo.dayObj && (
+                  <button
+                    type="button"
+                    onClick={handleCloseSelectedDays}
+                    disabled={isSubmitting}
+                    className="lg:hidden px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs flex items-center gap-1 shrink-0 disabled:opacity-50 active:scale-95"
+                  >
+                    <XCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Fechar Dia</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsMobileDrawerOpen(true)}
+                  className="lg:hidden px-3 py-1.5 rounded-xl bg-[#1D3D3C] text-[#D9B85F] font-bold text-xs shrink-0 active:scale-95"
+                >
+                  Editar Turno
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -921,7 +957,10 @@ export function AvailabilityManagerView({
                   Limpar
                 </button>
               </div>
-              {renderShiftConfigForm()}
+              {renderShiftConfigFields()}
+              <div className="pt-3 border-t border-[#D8D0BD]">
+                {renderShiftActionButtons()}
+              </div>
             </div>
           )}
         </div>
@@ -929,7 +968,7 @@ export function AvailabilityManagerView({
 
       {/* BARRA FLUTUANTE INFERIOR NO CELULAR/TABLET (< lg) QUANDO HÁ DIAS SELECIONADOS */}
       {selectedDates.size > 0 && !isMobileDrawerOpen && (
-        <div className="lg:hidden sticky bottom-20 z-30 bg-[#1D3D3C] text-white p-3 rounded-2xl shadow-xl border border-[#C7A03A]/60 flex items-center justify-between gap-2 animate-fade-in">
+        <div className="lg:hidden sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 bg-[#1D3D3C] text-white p-3 rounded-2xl shadow-xl border border-[#C7A03A]/60 flex items-center justify-between gap-2 animate-fade-in">
           <div className="min-w-0 pl-1">
             <span className="text-xs font-extrabold text-[#D9B85F] block">
               {selectedDates.size} dia(s) marcado(s)
@@ -960,43 +999,60 @@ export function AvailabilityManagerView({
       )}
 
       {/* GAVETA BOTTOM SHEET DE CONFIGURAÇÃO DE TURNO NO MOBILE/TABLET (< lg) */}
-      {isMobileDrawerOpen && selectedDates.size > 0 && (
-        <div
-          className="lg:hidden fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex flex-col justify-end animate-fade-in"
-          onClick={() => setIsMobileDrawerOpen(false)}
-        >
+      {isSheetVisible &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-[#FCF5EB] rounded-t-[28px] border-t border-x border-[#D8D0BD] p-4 pb-8 max-h-[88vh] overflow-y-auto space-y-4 shadow-2xl"
+            className="lg:hidden fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex flex-col justify-end animate-fade-in"
+            onClick={() => setIsMobileDrawerOpen(false)}
           >
-            <div className="w-11 h-1.5 bg-[#D8D0BD] rounded-full mx-auto" />
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#D8D0BD]">
-              <div>
-                <span className="text-[10px] uppercase font-bold tracking-wider text-[#80611F] block">
-                  Configurar Disponibilidade
-                </span>
-                <h3 className="text-base font-extrabold text-[#1D3D3C]">
-                  {selectedDates.size} dia(s) selecionado(s)
-                </h3>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-[#FCF5EB] rounded-t-[28px] border-t border-x border-[#D8D0BD] max-h-[88vh] supports-[height:100dvh]:max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
+            >
+              {/* Cabeçalho fixo */}
+              <div className="shrink-0 px-4 pt-3 pb-2.5 border-b border-[#D8D0BD] space-y-2.5">
+                <div className="w-11 h-1.5 bg-[#D8D0BD] rounded-full mx-auto" />
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-[#80611F] block">
+                      Configurar Disponibilidade
+                    </span>
+                    <h3 className="text-base font-extrabold text-[#1D3D3C]">
+                      {selectedDates.size} dia(s) selecionado(s)
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileDrawerOpen(false)}
+                    className="w-9 h-9 rounded-full bg-white border border-[#D8D0BD] flex items-center justify-center text-[#736455] active:scale-95"
+                    aria-label="Fechar painel"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsMobileDrawerOpen(false)}
-                className="w-8 h-8 rounded-full bg-white border border-[#D8D0BD] flex items-center justify-center text-[#736455]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            {renderShiftConfigForm()}
-          </div>
-        </div>
-      )}
+              {/* Corpo rolável */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4">
+                {renderShiftConfigFields()}
+              </div>
+
+              {/* Rodapé fixo sempre visível (acima da barra/home indicator do iPhone e Android) */}
+              <div className="shrink-0 border-t border-[#D8D0BD] bg-[#FCF5EB] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(29,61,60,0.08)]">
+                {renderShiftActionButtons()}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Modal para Salvar Novo Template */}
-      {isNewTemplateModalOpen && (
-        <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
-          <div className="bg-white border-t border-x sm:border border-[#D8D0BD] rounded-t-[28px] sm:rounded-3xl max-w-md w-full p-5 pb-8 sm:p-6 space-y-4 shadow-2xl text-[#1D3D3C]">
+      {isNewTemplateModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
+            <div className="bg-white border-t border-x sm:border border-[#D8D0BD] rounded-t-[28px] sm:rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 shadow-2xl text-[#1D3D3C]">
             <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto -mt-1 mb-2 sm:hidden" />
 
             <div className="flex items-center justify-between pb-3 border-b border-[#D8D0BD]">
@@ -1046,7 +1102,8 @@ export function AvailabilityManagerView({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

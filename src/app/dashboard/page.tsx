@@ -100,6 +100,7 @@ export default function DashboardPage() {
     setSelectedDate(`${y}-${m}-${d}`);
   }, []);
   const [isNewAppointmentModalOpen, setIsNewAppointmentModalOpen] = useState(false);
+  const [isAvailabilityDrawerOpen, setIsAvailabilityDrawerOpen] = useState(false);
   const [appointmentToEdit, setAppointmentToEdit] = useState<Appointment | null>(null);
   const [newAppointmentPrefill, setNewAppointmentPrefill] = useState<{
     date?: string;
@@ -768,6 +769,7 @@ export default function DashboardPage() {
 
   const hasOpenModal = Boolean(
     isNewAppointmentModalOpen ||
+      isAvailabilityDrawerOpen ||
       activeSubmissionForProposal ||
       editingProposal ||
       isCreatingManualProposal ||
@@ -806,8 +808,8 @@ export default function DashboardPage() {
         role={role}
       />
 
-      {/* Conteúdo Principal do Painel */}
-      <div className="flex-1 flex flex-col min-w-0 relative z-10 w-full">
+      {/* Conteúdo Principal do Painel (sem z-index próprio para não aprisionar modais abaixo da MobileBottomNav) */}
+      <div className="flex-1 flex flex-col min-w-0 relative w-full">
         {/* HEADER MOBILE ENXUTO (< md) */}
         <header className="md:hidden bg-white/95 backdrop-blur-md border-b border-[#D8D0BD] px-3 py-2.5 flex items-center justify-between sticky top-0 z-30 shadow-2xs gap-2 relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-gradient-to-r after:from-transparent after:via-[#C7A03A]/40 after:to-transparent">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1060,6 +1062,7 @@ export default function DashboardPage() {
                   dataService={SupabaseDataService}
                   appointments={appointments}
                   onOpenPreReservations={() => setAvailabilitySubTab("pre-reservas")}
+                  onDrawerVisibilityChange={setIsAvailabilityDrawerOpen}
                 />
               ) : (
                 <PreReservationQueue
