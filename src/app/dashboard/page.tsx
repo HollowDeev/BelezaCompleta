@@ -781,7 +781,7 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#FCF5EB] text-[#1D3D3C] flex relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#FCF5EB] text-[#1D3D3C] flex relative overflow-x-clip">
       {/* Grafismos Oficiais da Marca em Marca d'água no Fundo */}
       <div className="fixed top-0 right-0 w-[440px] h-[440px] opacity-[0.08] pointer-events-none z-0">
         <img
@@ -950,7 +950,7 @@ export default function DashboardPage() {
         )}
 
         {/* Área de Visualização Dinâmica das Abas (com padding inferior extra no mobile para barra dockada) */}
-        <main className="flex-1 p-3 sm:p-8 pb-24 md:pb-8 max-w-7xl w-full mx-auto space-y-5 sm:space-y-6">
+        <main className="flex-1 p-3 sm:p-8 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-8 max-w-7xl w-full mx-auto space-y-5 sm:space-y-6">
           {isLoadingData && (
             <div className="space-y-4 animate-fade-in">
               <div className="flex items-center justify-between pb-2">

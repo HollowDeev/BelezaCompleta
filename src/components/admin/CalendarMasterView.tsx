@@ -664,7 +664,7 @@ export function CalendarMasterView({
                 </button>
               </div>
             ) : (
-              <div className="space-y-2.5 max-h-[65vh] lg:overflow-y-auto pr-0.5">
+              <div className="space-y-2.5 lg:max-h-[65vh] lg:overflow-y-auto lg:overscroll-contain pr-0.5">
                 {selectedDayAppointments.map((apt) => renderAppointmentRow(apt))}
               </div>
             )}
