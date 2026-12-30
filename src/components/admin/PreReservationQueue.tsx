@@ -237,7 +237,7 @@ export function PreReservationQueue({
       {/* Toast Inline */}
       {toastMessage && (
         <div
-          className={`fixed bottom-6 right-6 z-50 px-5 py-3.5 rounded-2xl shadow-xl border flex items-center space-x-3 text-sm font-semibold transition-all duration-300 animate-slide-up ${
+          className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-50 px-5 py-3.5 rounded-2xl shadow-xl border flex items-center space-x-3 text-sm font-semibold transition-all duration-300 animate-slide-up ${
             toastMessage.type === "success"
               ? "bg-[#1D3D3C] text-[#FCF5EB] border-[#C7A03A]/60 shadow-[#1D3D3C]/30"
               : toastMessage.type === "error"

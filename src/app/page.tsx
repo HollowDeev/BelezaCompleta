@@ -697,7 +697,7 @@ export default function ClientHomePage() {
       {/* Modal Interativo de Triagem Anamnese (quando serviço exige) */}
       {isTakingTriage && activeTriageForm && selectedService && (
         <div className="fixed inset-0 z-50 bg-[#122B2A]/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
-          <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-3xl w-full p-2 sm:p-4 shadow-2xl border-t border-x sm:border border-[#C7A03A]/40 max-h-[94vh] sm:max-h-[92vh] flex flex-col overflow-hidden animate-slide-up-sheet">
+          <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-3xl w-full p-2 sm:p-4 shadow-2xl border-t border-x sm:border border-[#C7A03A]/40 max-h-[90vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[92vh] flex flex-col overflow-hidden animate-slide-up-sheet">
             {/* Puxador Visual Mobile */}
             <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto my-2 sm:hidden shrink-0" />
             <div className="flex-1 overflow-y-auto no-scrollbar sm:scrollbar-thin">
@@ -717,7 +717,7 @@ export default function ClientHomePage() {
       {/* Modal Interativo de Seleção de Horário (Slot Picker Direto) */}
       {isPickingSlot && selectedService && (
         <div className="fixed inset-0 z-50 bg-[#122B2A]/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
-          <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-3xl w-full p-2 sm:p-4 shadow-2xl border-t border-x sm:border border-[#C7A03A]/40 max-h-[94vh] sm:max-h-[92vh] flex flex-col overflow-hidden animate-slide-up-sheet">
+          <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-3xl w-full p-2 sm:p-4 shadow-2xl border-t border-x sm:border border-[#C7A03A]/40 max-h-[90vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[92vh] flex flex-col overflow-hidden animate-slide-up-sheet">
             {/* Puxador Visual Mobile */}
             <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto my-2 sm:hidden shrink-0" />
             <div className="flex-1 overflow-y-auto no-scrollbar sm:scrollbar-thin">
@@ -738,7 +738,7 @@ export default function ClientHomePage() {
       {/* Modal de Proposta PDF */}
       {viewingProposal && (
         <div className="fixed inset-0 z-50 bg-[#122B2A]/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
-          <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-4xl w-full p-3 sm:p-8 shadow-2xl max-h-[94vh] sm:max-h-[90vh] flex flex-col overflow-hidden border-t border-x sm:border border-[#D8D0BD] animate-slide-up-sheet">
+          <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-4xl w-full p-3 sm:p-8 shadow-2xl max-h-[90vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden border-t border-x sm:border border-[#D8D0BD] animate-slide-up-sheet">
             {/* Puxador Visual Mobile */}
             <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto my-2 sm:hidden shrink-0" />
             <div className="flex-1 overflow-y-auto no-scrollbar sm:scrollbar-thin">
@@ -773,7 +773,7 @@ export default function ClientHomePage() {
       {/* Modal de Login / Registro da Cliente */}
       {isAuthModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#122B2A]/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
-          <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-md w-full p-5 sm:p-8 shadow-2xl border-t border-x sm:border border-[#D8D0BD] relative max-h-[92vh] sm:max-h-[90vh] flex flex-col overflow-hidden animate-slide-up-sheet">
+          <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-md w-full p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-8 shadow-2xl border-t border-x sm:border border-[#D8D0BD] relative max-h-[90vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden animate-slide-up-sheet">
             {/* Puxador Visual Mobile */}
             <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto -mt-1 mb-3 sm:hidden shrink-0" />
 
@@ -907,7 +907,7 @@ export default function ClientHomePage() {
       {/* Notificação Toast */}
       {toast && (
         <div
-          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-2xl shadow-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center space-x-2 ${
+          className={`fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-2xl shadow-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center space-x-2 ${
             toast.type === "success"
               ? "bg-[#1D3D3C] text-[#FCF5EB] border border-[#C7A03A]"
               : "bg-[#9B3834] text-white"

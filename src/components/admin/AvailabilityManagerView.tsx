@@ -616,7 +616,7 @@ export function AvailabilityManagerView({
       {/* Toast */}
       {toastMessage && (
         <div
-          className={`fixed bottom-24 md:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-50 px-4 py-3 rounded-2xl shadow-xl border flex items-center gap-2.5 text-xs font-semibold animate-fade-in max-w-md mx-auto sm:mx-0 ${
+          className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-50 px-4 py-3 rounded-2xl shadow-xl border flex items-center gap-2.5 text-xs font-semibold animate-fade-in max-w-md mx-auto sm:mx-0 ${
             toastMessage.type === "success"
               ? "bg-[#1D3D3C] text-[#FCF5EB] border-[#C7A03A]/60"
               : toastMessage.type === "error"

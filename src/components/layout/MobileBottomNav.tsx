@@ -294,7 +294,7 @@ export function MobileBottomNav({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#FCF5EB] rounded-t-[28px] border-t border-x border-[#D8D0BD] shadow-2xl max-h-[86vh] flex flex-col overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))]"
+            className="bg-[#FCF5EB] rounded-t-[28px] border-t border-x border-[#D8D0BD] shadow-2xl max-h-[86vh] supports-[height:100dvh]:max-h-[88dvh] flex flex-col overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))]"
           >
             {/* Handle + Cabeçalho */}
             <div className="pt-2.5 pb-3 px-5 border-b border-[#D8D0BD]/70 bg-white/80 shrink-0">

@@ -225,7 +225,7 @@ export function RevenueRiskRadar({ clients, appointments }: RevenueRiskRadarProp
       {/* Modal de Disparo / Envio em Lote */}
       {showBatchModal && (
         <div className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden">
-          <div className="bg-[#1A0F0C] rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-2xl w-full max-h-[92vh] sm:max-h-[85vh] flex flex-col shadow-2xl border-t border-x sm:border border-amber-500/40 overflow-hidden text-white animate-slide-up-sheet">
+          <div className="bg-[#1A0F0C] rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-2xl w-full max-h-[90vh] supports-[height:100dvh]:max-h-[90dvh] sm:max-h-[85vh] flex flex-col shadow-2xl border-t border-x sm:border border-amber-500/40 overflow-hidden text-white animate-slide-up-sheet">
             {/* Puxador Visual Mobile */}
             <div className="w-12 h-1.5 bg-amber-700/60 rounded-full mx-auto my-2.5 sm:hidden shrink-0" />
 
@@ -246,7 +246,7 @@ export function RevenueRiskRadar({ clients, appointments }: RevenueRiskRadarProp
               </button>
             </div>
 
-            <div className="p-4 sm:p-5 pb-8 sm:pb-5 overflow-y-auto space-y-4 text-xs flex-1 no-scrollbar sm:scrollbar-thin">
+            <div className="p-4 sm:p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overscroll-contain space-y-4 text-xs flex-1 no-scrollbar sm:scrollbar-thin">
               <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200">
                 💡 Clique no botão WhatsApp ao lado de cada cliente para abrir a conversa com a mensagem pré-formatada, ou copie a lista completa abaixo para colar no seu gerenciador de disparos.
               </div>

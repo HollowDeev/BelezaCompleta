@@ -79,8 +79,8 @@ export function UpdateReleaseTutorialModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 overflow-hidden bg-black/70 backdrop-blur-xs animate-fade-in">
-      <div className="bg-white w-full max-w-5xl rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl shadow-2xl border-t border-x sm:border border-[#E7DCCE] overflow-hidden flex flex-col max-h-[95vh] sm:max-h-[90vh] animate-slide-up-sheet">
+    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 overflow-hidden bg-black/70 backdrop-blur-xs animate-fade-in">
+      <div className="bg-white w-full max-w-5xl rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl shadow-2xl border-t border-x sm:border border-[#E7DCCE] overflow-hidden flex flex-col max-h-[90vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[90vh] animate-slide-up-sheet">
         {/* Puxador Visual Mobile */}
         <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto my-2 sm:hidden shrink-0" />
 

@@ -361,7 +361,7 @@ export function SalonSettingsView({
       {/* Toast Notification Flutuante */}
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 p-4 rounded-2xl shadow-2xl flex items-center space-x-3 text-xs font-bold transition-all border animate-slide-up ${
+          className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-50 p-4 rounded-2xl shadow-2xl flex items-center space-x-3 text-xs font-bold transition-all border animate-slide-up ${
             toast.type === "success"
               ? "bg-emerald-900/95 text-emerald-100 border-emerald-500 shadow-emerald-950/40"
               : "bg-rose-900/95 text-rose-100 border-rose-500 shadow-rose-950/40"

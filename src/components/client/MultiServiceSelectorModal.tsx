@@ -109,8 +109,8 @@ export function MultiServiceSelectorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#122B2A]/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden animate-fade-in">
-      <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-4xl w-full max-h-[94vh] sm:max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border-t border-x sm:border border-[#C7A03A]/40 animate-slide-up-sheet">
+    <div className="fixed inset-0 z-[70] bg-[#122B2A]/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden animate-fade-in">
+      <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-4xl w-full max-h-[90vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border-t border-x sm:border border-[#C7A03A]/40 animate-slide-up-sheet">
         {/* Mobile handle */}
         <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto my-2.5 sm:hidden shrink-0" />
 

@@ -245,7 +245,7 @@ export function TriageFormEditorModal({
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
-      <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-4xl w-full shadow-2xl border-t border-x sm:border border-[#E7DCCE] animate-slide-up-sheet text-[#2D1914] max-h-[92vh] sm:max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-4xl w-full shadow-2xl border-t border-x sm:border border-[#E7DCCE] animate-slide-up-sheet text-[#2D1914] max-h-[90vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden">
         {/* Puxador Visual Mobile (Bottom Sheet Handle) */}
         <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto my-2.5 sm:hidden shrink-0" />
 

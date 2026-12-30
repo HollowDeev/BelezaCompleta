@@ -372,7 +372,7 @@ export function NewAppointmentModal({
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
-      <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-2xl w-full max-h-[94vh] sm:max-h-[92vh] flex flex-col shadow-2xl border-t border-x sm:border border-[#E7DCCE] animate-slide-up-sheet overflow-hidden">
+      <div className="bg-white rounded-t-[28px] sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-2xl w-full max-h-[90vh] supports-[height:100dvh]:max-h-[92dvh] sm:max-h-[92vh] flex flex-col shadow-2xl border-t border-x sm:border border-[#E7DCCE] animate-slide-up-sheet overflow-hidden">
         {/* Puxador Visual Mobile */}
         <div className="w-12 h-1.5 bg-[#D8D0BD] rounded-full mx-auto my-2.5 sm:hidden shrink-0" />
 
